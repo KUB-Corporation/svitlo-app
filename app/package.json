@@ -6,10 +6,10 @@
     "android:sync": "cap sync android"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.4.3"
+    "@capacitor/cli": "^6.2.4"
   },
   "dependencies": {
-    "@capacitor/android": "^7.4.3",
-    "@capacitor/core": "^7.4.3"
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/core": "^6.2.4"
   }
 }
