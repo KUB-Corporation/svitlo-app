@@ -18,7 +18,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -89,7 +88,8 @@ object SvitloNotificationHelper {
         val currentTo: String,
         val shifted: Boolean,
         val previousEnd: String?,
-        val previousStart: String?
+        val previousStart: String?,
+        val nextSwitchTimestampMs: Long
     ) {
         val nextChangeAt: String get() = currentTo
     }
@@ -100,60 +100,26 @@ object SvitloNotificationHelper {
         } catch (_: org.json.JSONException) {
             return null
         }
-        if (root.optString("sourceStatus") in listOf("fallback_empty", "mock")) return null
-
-        val kyiv = SvitloSchedule.getKyivNow()
-        val queueObject = root.optJSONObject("queues")?.optJSONObject(queue)
-        var timelineJson = queueObject?.optJSONArray("timeline")
-        val rootDate = root.optString("date")
-        if (rootDate.isNotBlank() && rootDate != kyiv.dateStr) {
-            val tomorrow = root.optJSONObject("tomorrow")
-            if (tomorrow?.optString("date") == kyiv.dateStr) {
-                timelineJson = tomorrow.optJSONObject("queues")?.optJSONArray(queue) ?: timelineJson
-            }
-        }
-        if (timelineJson == null) {
-            timelineJson = queueObject?.optJSONObject("today")?.optJSONArray("intervals")
-        }
-        val timeline = mutableListOf<TimelineSegment>()
-        if (timelineJson != null) {
-            for (index in 0 until timelineJson.length()) {
-                val interval = timelineJson.optJSONObject(index) ?: continue
-                val from = interval.optString("from", interval.optString("start", "00:00"))
-                val to = interval.optString("to", interval.optString("end", "24:00"))
-                val state = interval.optString("state")
-                val on = if (state.isNotEmpty()) state == "on" else interval.optBoolean("on", false)
-                timeline.add(TimelineSegment(from, to, on))
-            }
-        }
-        if (timeline.isEmpty()) return null
-
-        val active = timeline.firstOrNull { segment ->
-            val start = SvitloSchedule.hhmmToMinutes(segment.from, false) ?: return@firstOrNull false
-            val end = SvitloSchedule.hhmmToMinutes(segment.to, true) ?: return@firstOrNull false
-            kyiv.totalMinutes in start until end
-        } ?: timeline.last()
+        val schedule = SvitloSchedule.currentQueueSchedule(root, queue) ?: return null
         return CurrentStatus(
             queue = queue,
-            timeline = timeline,
-            isLightOn = active.on,
-            currentFrom = active.from,
-            currentTo = active.to,
-            shifted = queueObject?.optBoolean("shifted", false) ?: false,
-            previousEnd = queueObject?.optString("previousEnd")?.takeIf { it.isNotBlank() && it != "null" },
-            previousStart = queueObject?.optString("previousStart")?.takeIf { it.isNotBlank() && it != "null" }
+            timeline = schedule.timeline,
+            isLightOn = schedule.isLightOn,
+            currentFrom = schedule.currentSegment.from,
+            currentTo = schedule.currentSegment.to,
+            shifted = schedule.shifted,
+            previousEnd = schedule.previousEnd,
+            previousStart = schedule.previousStart,
+            nextSwitchTimestampMs = schedule.nextSwitchTimestampMs
         )
     }
 
     private fun formatRemainingCountdown(status: CurrentStatus?): String {
         if (status == null) return "очікування даних"
-        if (status.isLightOn && status.currentFrom == "00:00" && status.currentTo == "24:00") return "цілодобово"
-        val kyiv = SvitloSchedule.getKyivNow()
-        val targetMinutes = SvitloSchedule.hhmmToMinutes(status.nextChangeAt, true) ?: 1440
-        val remaining = (targetMinutes - kyiv.totalMinutes).coerceAtLeast(0)
-        if (remaining <= 0) return "менше 1 хв"
-        val hours = remaining / 60
-        val minutes = remaining % 60
+        val remainingSeconds = ((status.nextSwitchTimestampMs - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+        if (remainingSeconds < 60) return "менше 1 хв"
+        val hours = remainingSeconds / 3600
+        val minutes = (remainingSeconds % 3600) / 60
         return when {
             hours > 0 && minutes > 0 -> "залишилось ${hours} год ${minutes} хв"
             hours > 0 -> "залишилось ${hours} год"
@@ -255,7 +221,7 @@ object SvitloNotificationHelper {
 
     fun showPreOutage(context: Context, queue: String, switchAt: Long) {
         createChannels(context)
-        val title = "Вимкнуть о ${SimpleDateFormat("HH:mm", Locale("uk", "UA")).format(Date(switchAt))}"
+        val title = "Вимкнуть о ${formatKyivTime(switchAt)}"
         val builder = notificationBuilder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_svitlo)
             .setContentTitle(title)
@@ -293,53 +259,21 @@ object SvitloNotificationHelper {
     }
 
     fun updateSnapshot(context: Context, statusJson: String, queue: String) {
-        val root = JSONObject(statusJson)
-        if (root.optString("sourceStatus") in listOf("fallback_empty", "mock")) {
+        val schedule = try {
+            SvitloSchedule.currentQueueSchedule(JSONObject(statusJson), queue)
+        } catch (_: org.json.JSONException) {
+            null
+        }
+        if (schedule == null) {
             SvitloPrefs.prefs(context).edit()
                 .putString(SvitloPrefs.KEY_STATUS_TEXT, "Немає даних")
                 .putLong(SvitloPrefs.KEY_NEXT_SWITCH, 0L)
                 .apply()
             return
         }
-        val intervals = intervalsFor(root, queue, "today")
-        if (intervals == null || intervals.length() == 0) {
-            SvitloPrefs.prefs(context).edit()
-                .putString(SvitloPrefs.KEY_STATUS_TEXT, "Немає даних")
-                .putLong(SvitloPrefs.KEY_NEXT_SWITCH, 0L)
-                .apply()
-            return
-        }
-        val currentMinute = Calendar.getInstance().let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
-        var status = "Немає даних"
-        var boundary: Int? = null
-        for (index in 0 until intervals.length()) {
-            val interval = intervals.optJSONObject(index) ?: continue
-            val start = (interval.optString("from").ifEmpty { interval.optString("start") }).toMinuteOrNull() ?: continue
-            val end = (interval.optString("to").ifEmpty { interval.optString("end") }).toMinuteOrNull() ?: continue
-            val on = interval.optString("state").let { value ->
-                if (value.isNotEmpty()) value == "on" else interval.optBoolean("on", false)
-            }
-            if (currentMinute in start until end) {
-                status = if (on) "Світло є" else "Світла немає"
-                boundary = end
-                break
-            }
-            if (start > currentMinute && boundary == null) {
-                status = if (on) "Світла немає" else "Світло є"
-                boundary = start
-            }
-        }
-        val timestamp = boundary?.let { minute ->
-            Calendar.getInstance().apply {
-                set(Calendar.HOUR_OF_DAY, minute / 60)
-                set(Calendar.MINUTE, minute % 60)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }.timeInMillis
-        } ?: 0L
         SvitloPrefs.prefs(context).edit()
-            .putString(SvitloPrefs.KEY_STATUS_TEXT, status)
-            .putLong(SvitloPrefs.KEY_NEXT_SWITCH, timestamp)
+            .putString(SvitloPrefs.KEY_STATUS_TEXT, if (schedule.isLightOn) "Світло є" else "Світла немає")
+            .putLong(SvitloPrefs.KEY_NEXT_SWITCH, schedule.nextSwitchTimestampMs)
             .apply()
     }
 
@@ -364,38 +298,17 @@ object SvitloNotificationHelper {
     }
 
     private fun findNextSwitch(statusJson: String, queue: String, afterTimestamp: Long): Long? {
-        val root = JSONObject(statusJson)
-        if (root.optString("sourceStatus") in listOf("fallback_empty", "mock")) return null
-        val dayKeys = arrayOf("today", "tomorrow")
-        for ((index, key) in dayKeys.withIndex()) {
-            val intervals = intervalsFor(root, queue, key) ?: continue
-            val base = Calendar.getInstance(TimeZone.getTimeZone("Europe/Kyiv")).apply { add(Calendar.DAY_OF_YEAR, index) }
-            for (position in 0 until intervals.length()) {
-                val interval = intervals.optJSONObject(position) ?: continue
-                val state = interval.optString("state")
-                val isOn = if (state.isNotEmpty()) state == "on" else interval.optBoolean("on", false)
-                if (isOn) continue
-                val minute = (interval.optString("from").ifEmpty { interval.optString("start") }).toMinuteOrNull() ?: continue
-                val switch = (base.clone() as Calendar).apply {
-                    set(Calendar.HOUR_OF_DAY, minute / 60)
-                    set(Calendar.MINUTE, minute % 60)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }.timeInMillis
-                if (switch > afterTimestamp) return switch
-            }
+        return try {
+            SvitloSchedule.upcomingOutageTimestamp(JSONObject(statusJson), queue, afterTimestamp)
+        } catch (_: org.json.JSONException) {
+            null
         }
-        return null
     }
 
-    private fun intervalsFor(root: JSONObject, queue: String, day: String) =
-        if (day == "today") {
-            root.optJSONObject("queues")?.optJSONObject(queue)?.optJSONArray("timeline")
-                ?: root.optJSONObject("queues")?.optJSONObject(queue)?.optJSONObject(day)?.optJSONArray("intervals")
-        } else {
-            root.optJSONObject("tomorrow")?.optJSONObject("queues")?.optJSONArray(queue)
-                ?: root.optJSONObject("queues")?.optJSONObject(queue)?.optJSONObject(day)?.optJSONArray("intervals")
-        }
+    private fun formatKyivTime(timestamp: Long): String =
+        SimpleDateFormat("HH:mm", Locale("uk", "UA")).apply {
+            timeZone = TimeZone.getTimeZone("Europe/Kyiv")
+        }.format(Date(timestamp))
 
     private fun reminderPendingIntent(context: Context, queue: String, switchAt: Long): PendingIntent {
         val intent = Intent(context, SvitloAlarmReceiver::class.java)
@@ -416,12 +329,4 @@ object SvitloNotificationHelper {
         }
     }
 
-    private fun String.toMinuteOrNull(): Int? {
-        val parts = split(":")
-        if (parts.size != 2) return null
-        val hour = parts[0].toIntOrNull() ?: return null
-        val minute = parts[1].toIntOrNull() ?: return null
-        if (hour !in 0..24 || minute !in 0..59 || (hour == 24 && minute != 0)) return null
-        return hour * 60 + minute
-    }
 }

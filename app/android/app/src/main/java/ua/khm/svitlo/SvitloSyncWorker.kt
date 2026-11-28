@@ -62,29 +62,23 @@ class SvitloSyncWorker(context: Context, params: WorkerParameters) : Worker(cont
     }
 
     private fun changed(oldRoot: JSONObject, newRoot: JSONObject, queue: String): Boolean {
-        return listOf("today", "tomorrow").any { day ->
-            val oldDay = intervals(oldRoot, queue, day)?.toString() ?: "[]"
-            val newDay = intervals(newRoot, queue, day)?.toString() ?: "[]"
+        return (0..1).any { dayOffset ->
+            val oldDay = SvitloSchedule.timelineFor(oldRoot, queue, dayOffset)?.joinToString() ?: "[]"
+            val newDay = SvitloSchedule.timelineFor(newRoot, queue, dayOffset)?.joinToString() ?: "[]"
             oldDay != newDay
         }
     }
 
-    private fun intervals(root: JSONObject, queue: String, day: String) =
-        if (day == "today") {
-            root.optJSONObject("queues")?.optJSONObject(queue)?.optJSONArray("timeline")
-                ?: root.optJSONObject("queues")?.optJSONObject(queue)?.optJSONObject(day)?.optJSONArray("intervals")
-        } else {
-            root.optJSONObject("tomorrow")?.optJSONObject("queues")?.optJSONArray(queue)
-                ?: root.optJSONObject("queues")?.optJSONObject(queue)?.optJSONObject(day)?.optJSONArray("intervals")
-        }
-
     @Throws(IOException::class)
     private fun download(url: String): String {
-        val connection = URL(url).openConnection() as HttpURLConnection
+        val separator = if (url.contains("?")) "&" else "?"
+        val connection = URL("$url${separator}t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
         connection.connectTimeout = 12000
         connection.readTimeout = 12000
+        connection.useCaches = false
         connection.setRequestProperty("User-Agent", "Svitlo-Android/1.0")
-        connection.setRequestProperty("Cache-Control", "no-cache")
+        connection.setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+        connection.setRequestProperty("Pragma", "no-cache")
         try {
             if (connection.responseCode !in 200..299) throw IOException("HTTP ${connection.responseCode}")
             return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }

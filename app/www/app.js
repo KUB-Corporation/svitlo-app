@@ -1,5 +1,18 @@
 (() => {
   const config = window.SVITLO_CONFIG;
+  const KYIV_TIME_ZONE = "Europe/Kyiv";
+  const kyivDateTimeFormatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: KYIV_TIME_ZONE,
+    calendar: "gregory",
+    numberingSystem: "latn",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
+  });
   const queueNames = Array.from({ length: 6 }, (_, index) => [`${index + 1}.1`, `${index + 1}.2`]).flat();
   const state = {
     data: null,
@@ -21,50 +34,114 @@
   };
   const queues = (data) => data && data.queues && typeof data.queues === "object" ? data.queues : {};
 
+  function kyivDateTimeParts(date = new Date()) {
+    const parts = {};
+    for (const part of kyivDateTimeFormatter.formatToParts(date)) {
+      if (part.type !== "literal") parts[part.type] = part.value;
+    }
+    const hour = Number(parts.hour);
+    const minute = Number(parts.minute);
+    const second = Number(parts.second);
+    return {
+      year: Number(parts.year),
+      month: Number(parts.month),
+      day: Number(parts.day),
+      hour,
+      minute,
+      second,
+      totalMinutes: hour * 60 + minute + second / 60,
+      dateStr: `${parts.year}-${parts.month}-${parts.day}`
+    };
+  }
+
+  function addKyivDays(dateStr, days) {
+    const [year, month, day] = dateStr.split("-").map(Number);
+    return kyivDateTimeParts(new Date(Date.UTC(year, month - 1, day + days, 12))).dateStr;
+  }
+
+  function kyivDateTimeToTimestamp(dateStr, minute) {
+    const targetDate = minute >= 1440 ? addKyivDays(dateStr, 1) : dateStr;
+    const targetMinute = minute >= 1440 ? 0 : minute;
+    const [year, month, day] = targetDate.split("-").map(Number);
+    const hour = Math.floor(targetMinute / 60);
+    const mins = targetMinute % 60;
+    const targetAsUtc = Date.UTC(year, month - 1, day, hour, mins);
+    let timestamp = targetAsUtc;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const local = kyivDateTimeParts(new Date(timestamp));
+      const localAsUtc = Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute, local.second);
+      const correction = targetAsUtc - localAsUtc;
+      if (!correction) break;
+      timestamp += correction;
+    }
+    return timestamp;
+  }
+
+  function formatKyivTime(date) {
+    const parts = kyivDateTimeParts(date);
+    return `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
+  }
+
   function getDay(date) {
-    const now = new Date();
-    const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (date === "tomorrow" ? 1 : 0));
-    return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(target.getDate()).padStart(2, "0")}`;
+    return addKyivDays(kyivDateTimeParts().dateStr, date === "tomorrow" ? 1 : 0);
   }
 
   function dayData(day = state.day) {
-    const queueData = queues(state.data)[state.queue];
-    const rootDay = day === "tomorrow" ? state.data?.tomorrow : state.data;
-    const raw = day === "tomorrow"
-      ? rootDay?.queues?.[state.queue]
-      : queueData?.timeline;
-    const legacy = queueData?.[day];
-    const sourceAvailable = !["fallback_empty", "mock"].includes(state.data?.sourceStatus);
+    const targetDate = getDay(day);
+    const candidates = day === "today"
+      ? [state.data?.today, state.data, state.data?.tomorrow]
+      : [state.data?.tomorrow, state.data?.today, state.data];
+    const source = candidates.find((candidate) => candidate && candidate.date === targetDate) ||
+      (day === "today" && state.data && !state.data.date && !state.data.today ? state.data : null);
+    const queueData = source ? queues(source)[state.queue] : null;
+    const raw = Array.isArray(queueData) ? queueData : queueData?.timeline;
+    const legacy = queueData?.[day] || queueData?.[day === "today" ? "today" : "tomorrow"];
+    const sourceStatus = source?.sourceStatus || state.data?.sourceStatus;
+    const sourceAvailable = !["fallback_empty", "mock"].includes(sourceStatus);
     const intervals = Array.isArray(raw)
-      ? raw.map((item) => ({ start: item.from, end: item.to, state: item.on ? "on" : "off" }))
-      : legacy?.intervals || [];
+      ? raw.map((item) => ({
+        start: item.from || item.start,
+        end: item.to || item.end,
+        state: item.state || (typeof item.on === "boolean" ? (item.on ? "on" : "off") : item.status)
+      }))
+      : legacy?.intervals || queueData?.intervals || [];
     return {
-      date: rootDay?.date || legacy?.date || getDay(day),
-      published: sourceAvailable && (Array.isArray(raw) || Boolean(legacy?.published)),
+      date: source?.date || legacy?.date || targetDate,
+      published: Boolean(source && sourceAvailable && (Array.isArray(raw) || Boolean(legacy?.published))),
       intervals
     };
   }
 
-  function toMinute(value) {
+  function toMinute(value, isEnd = false) {
     const match = /^(\d{1,2}):(\d{2})$/.exec(value || "");
     if (!match) return NaN;
     const hours = Number(match[1]);
     const minutes = Number(match[2]);
-    return hours <= 24 && minutes < 60 ? hours * 60 + minutes : NaN;
+    if (hours === 24 && minutes === 0 && isEnd) return 1440;
+    return hours <= 23 && minutes < 60 ? hours * 60 + minutes : NaN;
   }
 
   function normalizeIntervals(intervals) {
     return intervals.map((item) => {
       const start = toMinute(item.start);
-      const end = toMinute(item.end);
+      const end = toMinute(item.end, true);
       const raw = String(item.state || item.status || "").toLowerCase();
       const on = raw === "on" || raw === "light" || raw === "true" || raw === "є";
       const validState = on || raw === "off" || raw === "dark" || raw === "false" || raw === "немає";
       return { start, end, on, valid: validState && Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end <= 1440 && start < end };
-    }).filter((item) => item.valid).sort((a, b) => a.start - b.start);
+    }).filter((item) => item.valid).sort((a, b) => a.start - b.start).reduce((merged, item) => {
+      const previous = merged[merged.length - 1];
+      if (previous && previous.end === item.start && previous.on === item.on) {
+        previous.end = item.end;
+      } else {
+        merged.push({ ...item });
+      }
+      return merged;
+    }, []);
   }
 
-  function formatTime(minute) {
+  function formatTime(minute, isEnd = false) {
+    if (isEnd && minute === 1440) return "24:00";
     const normalized = ((minute % 1440) + 1440) % 1440;
     return `${String(Math.floor(normalized / 60)).padStart(2, "0")}:${String(normalized % 60).padStart(2, "0")}`;
   }
@@ -76,43 +153,59 @@
   }
 
   function currentMinute() {
-    const now = new Date();
-    return now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+    return kyivDateTimeParts().totalMinutes;
   }
 
-  function nextOutage(now = new Date()) {
-    const nowTimestamp = now.getTime();
-    for (const [day, offset] of [["today", 0], ["tomorrow", 1]]) {
+  function absoluteTimeline() {
+    const result = [];
+    for (const day of ["today", "tomorrow"]) {
       const schedule = dayData(day);
       if (!schedule.published) continue;
-      const segments = normalizeIntervals(schedule.intervals);
-      const base = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-      for (let index = 0; index < segments.length; index += 1) {
-        const segment = segments[index];
-        if (segment.on) continue;
-        const timestamp = new Date(
-          base.getFullYear(), base.getMonth(), base.getDate(),
-          Math.floor(segment.start / 60), segment.start % 60
-        ).getTime();
-        if (timestamp <= nowTimestamp) continue;
-        const previousOn = segments.slice(0, index).reverse().find((item) => item.on);
-        const periodStart = previousOn
-          ? new Date(
-            base.getFullYear(), base.getMonth(), base.getDate(),
-            Math.floor(previousOn.start / 60), previousOn.start % 60
-          ).getTime()
-          : new Date(base.getFullYear(), base.getMonth(), base.getDate()).getTime();
-        return { day, timestamp, periodStart, minute: segment.start };
+      for (const segment of normalizeIntervals(schedule.intervals)) {
+        const startTimestamp = kyivDateTimeToTimestamp(schedule.date, segment.start);
+        const endTimestamp = kyivDateTimeToTimestamp(schedule.date, segment.end);
+        if (endTimestamp > startTimestamp) {
+          result.push({ ...segment, startTimestamp, endTimestamp, date: schedule.date });
+        }
       }
     }
-    return null;
+    result.sort((left, right) => left.startTimestamp - right.startTimestamp);
+    return result.reduce((merged, segment) => {
+      const previous = merged[merged.length - 1];
+      if (previous && previous.endTimestamp === segment.startTimestamp && previous.on === segment.on) {
+        previous.endTimestamp = segment.endTimestamp;
+      } else {
+        merged.push({ ...segment });
+      }
+      return merged;
+    }, []);
   }
 
-  function formatOutageDate(timestamp, day) {
-    const label = day === "today" ? "Сьогодні" : "Завтра";
+  function nextOutage(nowTimestamp = Date.now()) {
+    const timeline = absoluteTimeline();
+    const targetIndex = timeline.findIndex((segment) => !segment.on && segment.startTimestamp > nowTimestamp);
+    if (targetIndex < 0) return null;
+    const target = timeline[targetIndex];
+    const previousLight = timeline.slice(0, targetIndex).reverse().find((segment) => segment.on);
+    const startParts = kyivDateTimeParts(new Date(target.startTimestamp));
+    return {
+      day: startParts.dateStr === getDay("today") ? "today" : "tomorrow",
+      date: startParts.dateStr,
+      timestamp: target.startTimestamp,
+      periodStart: previousLight?.startTimestamp || kyivDateTimeToTimestamp(startParts.dateStr, 0),
+      minute: startParts.totalMinutes
+    };
+  }
+
+  function formatOutageDate(timestamp, dateStr) {
+    const label = dateStr === getDay("today") ? "Сьогодні" : "Завтра";
     const date = new Date(timestamp);
-    const time = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
-    const dateText = new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "short" }).format(date);
+    const time = formatKyivTime(date);
+    const dateText = new Intl.DateTimeFormat("uk-UA", {
+      timeZone: KYIV_TIME_ZONE,
+      day: "numeric",
+      month: "short"
+    }).format(date);
     return `${time} • ${label}, ${dateText}`;
   }
 
@@ -132,7 +225,7 @@
     const offMinutes = segments.filter((item) => !item.on).reduce((sum, item) => sum + item.end - item.start, 0);
     const currentIsOn = active ? active.on : next ? !next.on : null;
     const statusText = !known ? "Немає даних" : currentIsOn === null ? "Немає даних" : currentIsOn ? "Світло є" : "Світла немає";
-    const off = known && active && !active.on;
+    const off = known && currentIsOn === false;
     elements.hero.className = `hero-card ${known ? off ? "state-off" : "state-on" : "state-unknown"}`;
     elements.status.innerHTML = `<i></i><span>${statusText}</span>`;
     elements.heroCaption.textContent = "Наступне вимкнення";
@@ -141,14 +234,14 @@
       elements.countdown.hidden = false;
       elements.progressTrack.hidden = false;
       elements.progressLegend.hidden = false;
-      elements.nextEvent.textContent = formatOutageDate(target.timestamp, target.day);
+      elements.nextEvent.textContent = formatOutageDate(target.timestamp, target.date);
       elements.countdown.textContent = countdown(Math.max(0, Math.floor((target.timestamp - nowTimestamp) / 1000)));
       const duration = target.timestamp - target.periodStart;
       elements.progress.style.width = `${duration > 0
         ? Math.max(0, Math.min(100, ((nowTimestamp - target.periodStart) / duration) * 100))
         : 0}%`;
-      const periodStart = new Date(target.periodStart);
-      elements.periodStart.textContent = formatTime(periodStart.getHours() * 60 + periodStart.getMinutes());
+      const periodStart = kyivDateTimeParts(new Date(target.periodStart));
+      elements.periodStart.textContent = formatTime(periodStart.totalMinutes);
       elements.periodEnd.textContent = formatTime(target.minute);
     } else if (todaySchedule.published && tomorrowSchedule.published) {
       elements.nextEvent.textContent = "Вимкнень не заплановано";
@@ -183,7 +276,9 @@
       : "Зі світлом: — <span>•</span> Без світла: —";
     elements.date.textContent = schedule.date || (state.day === "today" ? "сьогодні" : "завтра");
     elements.tomorrowDot.hidden = !tomorrowSchedule.published;
-    elements.updated.textContent = state.data?.updatedAt ? `Оновлено ${new Date(state.data.updatedAt).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}` : "Графік не оновлено";
+    elements.updated.textContent = state.data?.updatedAt
+      ? `Оновлено ${formatKyivTime(new Date(state.data.updatedAt))}`
+      : "Графік не оновлено";
     renderTimeline(segments, now, isViewingToday);
     renderIntervals(segments);
     updateNative();
@@ -226,7 +321,7 @@
     for (const segment of segments) {
       const row = document.createElement("div");
       row.className = `interval-row ${segment.on ? "on" : "off"}`;
-      row.innerHTML = `<span class="interval-time">${formatTime(segment.start)} — ${formatTime(segment.end)}</span><span class="interval-state"><i></i>${segment.on ? "Світло є" : "Світла немає"}</span>`;
+      row.innerHTML = `<span class="interval-time">${formatTime(segment.start)} — ${formatTime(segment.end, true)}</span><span class="interval-state"><i></i>${segment.on ? "Світло є" : "Світла немає"}</span>`;
       elements.intervals.append(row);
     }
   }
@@ -238,21 +333,17 @@
   function updateNative() {
     const native = window.Capacitor?.Plugins?.SvitloNative;
     if (!native) return;
-    const queueData = queues(state.data)[state.queue];
-    const raw = queueData?.timeline || queueData?.today?.intervals || [];
-    const segments = normalizeIntervals(raw.map((item) => item.from
-      ? { start: item.from, end: item.to, state: item.on ? "on" : "off" }
-      : item));
+    const schedule = dayData("today");
+    const segments = normalizeIntervals(schedule.intervals);
     const now = currentMinute();
     const active = segments.find((item) => now >= item.start && now < item.end);
     const next = active || segments.find((item) => item.start > now);
-    const usable = !["fallback_empty", "mock"].includes(state.data?.sourceStatus) && segments.length > 0;
+    const usable = schedule.published && segments.length > 0;
     const status = !usable ? "Немає даних" : active ? (active.on ? "Світло є" : "Світла немає") : next ? (next.on ? "Світла немає" : "Світло є") : "Немає даних";
     const boundary = active ? active.end : next?.start;
-    const date = getDay("today");
     const nextOutageTimestamp = nextOutage()?.timestamp || 0;
-    const timestamp = boundary == null ? 0 : new Date(`${date}T${formatTime(boundary)}:00`).getTime();
-    const signature = [state.queue, state.warn15MinEnabled, status, timestamp, nextOutageTimestamp, state.data?.updatedAt].join("|");
+    const timestamp = boundary == null ? 0 : kyivDateTimeToTimestamp(schedule.date, boundary);
+    const signature = [state.queue, state.warn15MinEnabled, status, timestamp, nextOutageTimestamp, schedule.date, state.data?.updatedAt].join("|");
     if (signature === state.nativeSignature) return;
     state.nativeSignature = signature;
     native.setSettings({
@@ -324,7 +415,7 @@
     const text = [
       `Графік відключень — черга ${state.queue}`,
       `${date === getDay("today") ? "Сьогодні" : "Завтра"}, ${date}`,
-      intervals.length ? intervals.map((item) => `${formatTime(item.start)}–${formatTime(item.end)} ${item.on ? "світло є" : "світла немає"}`).join("\n") : "Графік ще не опубліковано",
+      intervals.length ? intervals.map((item) => `${formatTime(item.start)}–${formatTime(item.end, true)} ${item.on ? "світло є" : "світла немає"}`).join("\n") : "Графік ще не опубліковано",
       "Джерело: Хмельницькобленерго"
     ].join("\n");
     try {

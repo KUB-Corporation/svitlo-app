@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-11-28T20:49:33.030Z",
-  "date": "2026-11-28",
+  "updatedAt": "2026-11-29T00:17:51.668+02:00",
+  "date": "2026-11-29",
   "timezone": "Europe/Kyiv",
   "source": "https://hoe.com.ua/page/pogodinni-vidkljuchennja",
   "sourceStatus": "live",
@@ -9,129 +9,10 @@
     "1.1": {
       "isLightOn": true,
       "currentPeriod": {
-        "from": "22:00",
-        "to": "24:00"
+        "from": "00:00",
+        "to": "10:00"
       },
-      "nextChangeAt": "24:00",
-      "shifted": false,
-      "previousEnd": null,
-      "shiftDetectedAt": null,
-      "timeline": [
-        {
-          "from": "00:00",
-          "to": "12:00",
-          "on": true
-        },
-        {
-          "from": "12:00",
-          "to": "16:00",
-          "on": false
-        },
-        {
-          "from": "16:00",
-          "to": "19:00",
-          "on": true
-        },
-        {
-          "from": "19:00",
-          "to": "22:00",
-          "on": false
-        },
-        {
-          "from": "22:00",
-          "to": "24:00",
-          "on": true
-        }
-      ]
-    },
-    "1.2": {
-      "isLightOn": false,
-      "currentPeriod": {
-        "from": "20:00",
-        "to": "24:00"
-      },
-      "nextChangeAt": "24:00",
-      "shifted": false,
-      "previousEnd": null,
-      "shiftDetectedAt": null,
-      "timeline": [
-        {
-          "from": "00:00",
-          "to": "10:30",
-          "on": true
-        },
-        {
-          "from": "10:30",
-          "to": "12:00",
-          "on": false
-        },
-        {
-          "from": "12:00",
-          "to": "15:00",
-          "on": true
-        },
-        {
-          "from": "15:00",
-          "to": "18:00",
-          "on": false
-        },
-        {
-          "from": "18:00",
-          "to": "20:00",
-          "on": true
-        },
-        {
-          "from": "20:00",
-          "to": "24:00",
-          "on": false
-        }
-      ]
-    },
-    "2.1": {
-      "isLightOn": true,
-      "currentPeriod": {
-        "from": "21:00",
-        "to": "24:00"
-      },
-      "nextChangeAt": "24:00",
-      "shifted": false,
-      "previousEnd": null,
-      "shiftDetectedAt": null,
-      "timeline": [
-        {
-          "from": "00:00",
-          "to": "12:00",
-          "on": true
-        },
-        {
-          "from": "12:00",
-          "to": "15:00",
-          "on": false
-        },
-        {
-          "from": "15:00",
-          "to": "18:00",
-          "on": true
-        },
-        {
-          "from": "18:00",
-          "to": "21:00",
-          "on": false
-        },
-        {
-          "from": "21:00",
-          "to": "24:00",
-          "on": true
-        }
-      ]
-    },
-    "2.2": {
-      "isLightOn": true,
-      "currentPeriod": {
-        "from": "19:00",
-        "to": "24:00"
-      },
-      "nextChangeAt": "24:00",
+      "nextChangeAt": "10:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -143,71 +24,38 @@
         },
         {
           "from": "10:00",
-          "to": "12:00",
+          "to": "13:00",
           "on": false
         },
         {
-          "from": "12:00",
-          "to": "15:30",
-          "on": true
-        },
-        {
-          "from": "15:30",
-          "to": "19:00",
-          "on": false
-        },
-        {
-          "from": "19:00",
-          "to": "24:00",
-          "on": true
-        }
-      ]
-    },
-    "3.1": {
-      "isLightOn": true,
-      "currentPeriod": {
-        "from": "21:00",
-        "to": "24:00"
-      },
-      "nextChangeAt": "24:00",
-      "shifted": false,
-      "previousEnd": null,
-      "shiftDetectedAt": null,
-      "timeline": [
-        {
-          "from": "00:00",
-          "to": "12:00",
-          "on": true
-        },
-        {
-          "from": "12:00",
+          "from": "13:00",
           "to": "16:00",
-          "on": false
+          "on": true
         },
         {
           "from": "16:00",
-          "to": "19:00",
-          "on": true
-        },
-        {
-          "from": "19:00",
-          "to": "21:00",
+          "to": "20:00",
           "on": false
         },
         {
-          "from": "21:00",
-          "to": "24:00",
+          "from": "20:00",
+          "to": "22:00",
           "on": true
+        },
+        {
+          "from": "22:00",
+          "to": "24:00",
+          "on": false
         }
       ]
     },
-    "3.2": {
-      "isLightOn": false,
+    "1.2": {
+      "isLightOn": true,
       "currentPeriod": {
-        "from": "22:00",
-        "to": "24:00"
+        "from": "00:00",
+        "to": "06:00"
       },
-      "nextChangeAt": "24:00",
+      "nextChangeAt": "06:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -219,21 +67,59 @@
         },
         {
           "from": "06:00",
-          "to": "07:30",
+          "to": "09:00",
           "on": false
         },
         {
-          "from": "07:30",
-          "to": "14:30",
+          "from": "09:00",
+          "to": "12:00",
           "on": true
         },
         {
-          "from": "14:30",
-          "to": "19:00",
+          "from": "12:00",
+          "to": "16:00",
           "on": false
         },
         {
-          "from": "19:00",
+          "from": "16:00",
+          "to": "24:00",
+          "on": true
+        }
+      ]
+    },
+    "2.1": {
+      "isLightOn": true,
+      "currentPeriod": {
+        "from": "00:00",
+        "to": "09:00"
+      },
+      "nextChangeAt": "09:00",
+      "shifted": false,
+      "previousEnd": null,
+      "shiftDetectedAt": null,
+      "timeline": [
+        {
+          "from": "00:00",
+          "to": "09:00",
+          "on": true
+        },
+        {
+          "from": "09:00",
+          "to": "12:00",
+          "on": false
+        },
+        {
+          "from": "12:00",
+          "to": "17:00",
+          "on": true
+        },
+        {
+          "from": "17:00",
+          "to": "20:00",
+          "on": false
+        },
+        {
+          "from": "20:00",
           "to": "22:00",
           "on": true
         },
@@ -244,13 +130,104 @@
         }
       ]
     },
-    "4.1": {
+    "2.2": {
       "isLightOn": true,
       "currentPeriod": {
-        "from": "20:00",
-        "to": "24:00"
+        "from": "00:00",
+        "to": "06:00"
       },
-      "nextChangeAt": "24:00",
+      "nextChangeAt": "06:00",
+      "shifted": false,
+      "previousEnd": null,
+      "shiftDetectedAt": null,
+      "timeline": [
+        {
+          "from": "00:00",
+          "to": "06:00",
+          "on": true
+        },
+        {
+          "from": "06:00",
+          "to": "09:00",
+          "on": false
+        },
+        {
+          "from": "09:00",
+          "to": "12:00",
+          "on": true
+        },
+        {
+          "from": "12:00",
+          "to": "14:00",
+          "on": false
+        },
+        {
+          "from": "14:00",
+          "to": "20:00",
+          "on": true
+        },
+        {
+          "from": "20:00",
+          "to": "22:00",
+          "on": false
+        },
+        {
+          "from": "22:00",
+          "to": "24:00",
+          "on": true
+        }
+      ]
+    },
+    "3.1": {
+      "isLightOn": true,
+      "currentPeriod": {
+        "from": "00:00",
+        "to": "09:00"
+      },
+      "nextChangeAt": "09:00",
+      "shifted": false,
+      "previousEnd": null,
+      "shiftDetectedAt": null,
+      "timeline": [
+        {
+          "from": "00:00",
+          "to": "09:00",
+          "on": true
+        },
+        {
+          "from": "09:00",
+          "to": "12:00",
+          "on": false
+        },
+        {
+          "from": "12:00",
+          "to": "16:00",
+          "on": true
+        },
+        {
+          "from": "16:00",
+          "to": "20:00",
+          "on": false
+        },
+        {
+          "from": "20:00",
+          "to": "22:00",
+          "on": true
+        },
+        {
+          "from": "22:00",
+          "to": "24:00",
+          "on": false
+        }
+      ]
+    },
+    "3.2": {
+      "isLightOn": true,
+      "currentPeriod": {
+        "from": "00:00",
+        "to": "16:00"
+      },
+      "nextChangeAt": "16:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -272,72 +249,125 @@
         }
       ]
     },
-    "4.2": {
-      "isLightOn": false,
+    "4.1": {
+      "isLightOn": true,
       "currentPeriod": {
-        "from": "22:00",
-        "to": "24:00"
+        "from": "00:00",
+        "to": "13:00"
       },
-      "nextChangeAt": "24:00",
+      "nextChangeAt": "13:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
       "timeline": [
         {
           "from": "00:00",
-          "to": "16:00",
+          "to": "13:00",
           "on": true
         },
         {
-          "from": "16:00",
-          "to": "19:00",
+          "from": "13:00",
+          "to": "16:00",
           "on": false
         },
         {
-          "from": "19:00",
-          "to": "22:00",
+          "from": "16:00",
+          "to": "20:00",
           "on": true
+        },
+        {
+          "from": "20:00",
+          "to": "22:00",
+          "on": false
         },
         {
           "from": "22:00",
           "to": "24:00",
+          "on": true
+        }
+      ]
+    },
+    "4.2": {
+      "isLightOn": true,
+      "currentPeriod": {
+        "from": "00:00",
+        "to": "06:00"
+      },
+      "nextChangeAt": "06:00",
+      "shifted": false,
+      "previousEnd": null,
+      "shiftDetectedAt": null,
+      "timeline": [
+        {
+          "from": "00:00",
+          "to": "06:00",
+          "on": true
+        },
+        {
+          "from": "06:00",
+          "to": "09:00",
           "on": false
+        },
+        {
+          "from": "09:00",
+          "to": "13:00",
+          "on": true
+        },
+        {
+          "from": "13:00",
+          "to": "17:00",
+          "on": false
+        },
+        {
+          "from": "17:00",
+          "to": "20:00",
+          "on": true
+        },
+        {
+          "from": "20:00",
+          "to": "22:00",
+          "on": false
+        },
+        {
+          "from": "22:00",
+          "to": "24:00",
+          "on": true
         }
       ]
     },
     "5.1": {
       "isLightOn": true,
       "currentPeriod": {
-        "from": "22:00",
-        "to": "24:00"
+        "from": "00:00",
+        "to": "10:00"
       },
-      "nextChangeAt": "24:00",
+      "nextChangeAt": "10:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
       "timeline": [
         {
           "from": "00:00",
-          "to": "12:00",
+          "to": "10:00",
           "on": true
         },
         {
-          "from": "12:00",
-          "to": "16:00",
+          "from": "10:00",
+          "to": "13:00",
           "on": false
+        },
+        {
+          "from": "13:00",
+          "to": "16:00",
+          "on": true
         },
         {
           "from": "16:00",
-          "to": "19:00",
-          "on": true
-        },
-        {
-          "from": "19:00",
-          "to": "22:00",
+          "to": "20:00",
           "on": false
         },
         {
-          "from": "22:00",
+          "from": "20:00",
           "to": "24:00",
           "on": true
         }
@@ -346,31 +376,31 @@
     "5.2": {
       "isLightOn": true,
       "currentPeriod": {
-        "from": "22:00",
-        "to": "24:00"
+        "from": "00:00",
+        "to": "14:00"
       },
-      "nextChangeAt": "24:00",
+      "nextChangeAt": "14:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
       "timeline": [
         {
           "from": "00:00",
-          "to": "08:00",
+          "to": "14:00",
           "on": true
         },
         {
-          "from": "08:00",
-          "to": "12:00",
+          "from": "14:00",
+          "to": "16:00",
           "on": false
         },
         {
-          "from": "12:00",
-          "to": "17:00",
+          "from": "16:00",
+          "to": "19:00",
           "on": true
         },
         {
-          "from": "17:00",
+          "from": "19:00",
           "to": "22:00",
           "on": false
         },
@@ -384,59 +414,31 @@
     "6.1": {
       "isLightOn": true,
       "currentPeriod": {
-        "from": "19:00",
-        "to": "24:00"
+        "from": "00:00",
+        "to": "13:00"
       },
-      "nextChangeAt": "24:00",
+      "nextChangeAt": "13:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
       "timeline": [
         {
           "from": "00:00",
-          "to": "16:00",
+          "to": "13:00",
           "on": true
+        },
+        {
+          "from": "13:00",
+          "to": "16:00",
+          "on": false
         },
         {
           "from": "16:00",
-          "to": "19:00",
-          "on": false
-        },
-        {
-          "from": "19:00",
-          "to": "24:00",
-          "on": true
-        }
-      ]
-    },
-    "6.2": {
-      "isLightOn": true,
-      "currentPeriod": {
-        "from": "22:00",
-        "to": "24:00"
-      },
-      "nextChangeAt": "24:00",
-      "shifted": false,
-      "previousEnd": null,
-      "shiftDetectedAt": null,
-      "timeline": [
-        {
-          "from": "00:00",
-          "to": "12:00",
+          "to": "20:00",
           "on": true
         },
         {
-          "from": "12:00",
-          "to": "17:00",
-          "on": false
-        },
-        {
-          "from": "17:00",
-          "to": "19:00",
-          "on": true
-        },
-        {
-          "from": "19:00",
+          "from": "20:00",
           "to": "22:00",
           "on": false
         },
@@ -446,334 +448,18 @@
           "on": true
         }
       ]
-    }
-  },
-  "tomorrow": {
-    "date": "2026-11-29",
-    "queues": {
-      "1.1": [
-        {
-          "from": "00:00",
-          "to": "10:00",
-          "on": true
-        },
-        {
-          "from": "10:00",
-          "to": "13:00",
-          "on": false
-        },
-        {
-          "from": "13:00",
-          "to": "16:00",
-          "on": true
-        },
-        {
-          "from": "16:00",
-          "to": "20:00",
-          "on": false
-        },
-        {
-          "from": "20:00",
-          "to": "22:00",
-          "on": true
-        },
-        {
-          "from": "22:00",
-          "to": "24:00",
-          "on": false
-        }
-      ],
-      "1.2": [
-        {
-          "from": "00:00",
-          "to": "06:00",
-          "on": true
-        },
-        {
-          "from": "06:00",
-          "to": "09:00",
-          "on": false
-        },
-        {
-          "from": "09:00",
-          "to": "12:00",
-          "on": true
-        },
-        {
-          "from": "12:00",
-          "to": "16:00",
-          "on": false
-        },
-        {
-          "from": "16:00",
-          "to": "24:00",
-          "on": true
-        }
-      ],
-      "2.1": [
-        {
-          "from": "00:00",
-          "to": "09:00",
-          "on": true
-        },
-        {
-          "from": "09:00",
-          "to": "12:00",
-          "on": false
-        },
-        {
-          "from": "12:00",
-          "to": "17:00",
-          "on": true
-        },
-        {
-          "from": "17:00",
-          "to": "20:00",
-          "on": false
-        },
-        {
-          "from": "20:00",
-          "to": "22:00",
-          "on": true
-        },
-        {
-          "from": "22:00",
-          "to": "24:00",
-          "on": false
-        }
-      ],
-      "2.2": [
-        {
-          "from": "00:00",
-          "to": "06:00",
-          "on": true
-        },
-        {
-          "from": "06:00",
-          "to": "09:00",
-          "on": false
-        },
-        {
-          "from": "09:00",
-          "to": "12:00",
-          "on": true
-        },
-        {
-          "from": "12:00",
-          "to": "14:00",
-          "on": false
-        },
-        {
-          "from": "14:00",
-          "to": "20:00",
-          "on": true
-        },
-        {
-          "from": "20:00",
-          "to": "22:00",
-          "on": false
-        },
-        {
-          "from": "22:00",
-          "to": "24:00",
-          "on": true
-        }
-      ],
-      "3.1": [
-        {
-          "from": "00:00",
-          "to": "09:00",
-          "on": true
-        },
-        {
-          "from": "09:00",
-          "to": "12:00",
-          "on": false
-        },
-        {
-          "from": "12:00",
-          "to": "16:00",
-          "on": true
-        },
-        {
-          "from": "16:00",
-          "to": "20:00",
-          "on": false
-        },
-        {
-          "from": "20:00",
-          "to": "22:00",
-          "on": true
-        },
-        {
-          "from": "22:00",
-          "to": "24:00",
-          "on": false
-        }
-      ],
-      "3.2": [
-        {
-          "from": "00:00",
-          "to": "16:00",
-          "on": true
-        },
-        {
-          "from": "16:00",
-          "to": "20:00",
-          "on": false
-        },
-        {
-          "from": "20:00",
-          "to": "24:00",
-          "on": true
-        }
-      ],
-      "4.1": [
-        {
-          "from": "00:00",
-          "to": "13:00",
-          "on": true
-        },
-        {
-          "from": "13:00",
-          "to": "16:00",
-          "on": false
-        },
-        {
-          "from": "16:00",
-          "to": "20:00",
-          "on": true
-        },
-        {
-          "from": "20:00",
-          "to": "22:00",
-          "on": false
-        },
-        {
-          "from": "22:00",
-          "to": "24:00",
-          "on": true
-        }
-      ],
-      "4.2": [
-        {
-          "from": "00:00",
-          "to": "06:00",
-          "on": true
-        },
-        {
-          "from": "06:00",
-          "to": "09:00",
-          "on": false
-        },
-        {
-          "from": "09:00",
-          "to": "13:00",
-          "on": true
-        },
-        {
-          "from": "13:00",
-          "to": "17:00",
-          "on": false
-        },
-        {
-          "from": "17:00",
-          "to": "20:00",
-          "on": true
-        },
-        {
-          "from": "20:00",
-          "to": "22:00",
-          "on": false
-        },
-        {
-          "from": "22:00",
-          "to": "24:00",
-          "on": true
-        }
-      ],
-      "5.1": [
-        {
-          "from": "00:00",
-          "to": "10:00",
-          "on": true
-        },
-        {
-          "from": "10:00",
-          "to": "13:00",
-          "on": false
-        },
-        {
-          "from": "13:00",
-          "to": "16:00",
-          "on": true
-        },
-        {
-          "from": "16:00",
-          "to": "20:00",
-          "on": false
-        },
-        {
-          "from": "20:00",
-          "to": "24:00",
-          "on": true
-        }
-      ],
-      "5.2": [
-        {
-          "from": "00:00",
-          "to": "14:00",
-          "on": true
-        },
-        {
-          "from": "14:00",
-          "to": "16:00",
-          "on": false
-        },
-        {
-          "from": "16:00",
-          "to": "19:00",
-          "on": true
-        },
-        {
-          "from": "19:00",
-          "to": "22:00",
-          "on": false
-        },
-        {
-          "from": "22:00",
-          "to": "24:00",
-          "on": true
-        }
-      ],
-      "6.1": [
-        {
-          "from": "00:00",
-          "to": "13:00",
-          "on": true
-        },
-        {
-          "from": "13:00",
-          "to": "16:00",
-          "on": false
-        },
-        {
-          "from": "16:00",
-          "to": "20:00",
-          "on": true
-        },
-        {
-          "from": "20:00",
-          "to": "22:00",
-          "on": false
-        },
-        {
-          "from": "22:00",
-          "to": "24:00",
-          "on": true
-        }
-      ],
-      "6.2": [
+    },
+    "6.2": {
+      "isLightOn": true,
+      "currentPeriod": {
+        "from": "00:00",
+        "to": "09:00"
+      },
+      "nextChangeAt": "09:00",
+      "shifted": false,
+      "previousEnd": null,
+      "shiftDetectedAt": null,
+      "timeline": [
         {
           "from": "00:00",
           "to": "09:00",

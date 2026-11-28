@@ -27,8 +27,15 @@ class SvitloWidgetProvider : AppWidgetProvider() {
     private fun render(context: Context, manager: AppWidgetManager, id: Int) {
         val views = RemoteViews(context.packageName, R.layout.widget_svitlo)
         val queue = SvitloPrefs.queue(context)
-        val state = SvitloPrefs.prefs(context).getString(SvitloPrefs.KEY_STATUS_TEXT, "Немає даних") ?: "Немає даних"
-        val next = nextEvent(context, queue)
+        val schedule = try {
+            SvitloSchedule.currentQueueSchedule(JSONObject(SvitloPrefs.statusJson(context)), queue)
+        } catch (_: org.json.JSONException) {
+            null
+        }
+        val state = schedule?.let { if (it.isLightOn) "Світло є" else "Світла немає" } ?: "Немає даних"
+        val next = schedule?.let {
+            "${if (it.isLightOn) "Вимкнуть" else "Увімкнуть"} о ${it.nextChangeAt}"
+        } ?: "Графік не опубліковано"
         views.setTextViewText(R.id.widget_queue, "Черга $queue")
         views.setTextViewText(R.id.widget_status, state)
         views.setTextViewText(R.id.widget_next, next)
@@ -47,20 +54,6 @@ class SvitloWidgetProvider : AppWidgetProvider() {
         )
         views.setOnClickPendingIntent(R.id.widget_root, open)
         manager.updateAppWidget(id, views)
-    }
-
-    private fun nextEvent(context: Context, queue: String): String {
-        val root = try {
-            JSONObject(SvitloPrefs.statusJson(context))
-        } catch (_: org.json.JSONException) {
-            null
-        } ?: return "Графік не опубліковано"
-        if (root.optString("sourceStatus") in listOf("fallback_empty", "mock")) return "Графік не опубліковано"
-        val data = root.optJSONObject("queues")?.optJSONObject(queue) ?: return "Графік не опубліковано"
-        val next = data.optString("nextChangeAt")
-        if (next.isEmpty()) return "Наступну зміну не заплановано"
-        val action = if (data.optBoolean("isLightOn")) "Вимкнуть" else "Увімкнуть"
-        return "$action о $next"
     }
 
     companion object {

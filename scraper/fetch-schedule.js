@@ -25,15 +25,17 @@ const UKR_MONTHS = {
 };
 
 function getKyivTimeParts(date = new Date()) {
-  const dtf = new Intl.DateTimeFormat('en-GB', {
+  const dtf = new Intl.DateTimeFormat('en-CA', {
     timeZone: TIMEZONE,
+    calendar: 'gregory',
+    numberingSystem: 'latn',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
-    hour12: false
+    hourCycle: 'h23'
   });
   const parts = {};
   for (const part of dtf.formatToParts(date)) {
@@ -41,8 +43,9 @@ function getKyivTimeParts(date = new Date()) {
       parts[part.type] = part.value;
     }
   }
-  const hour = Number(parts.hour === '24' ? '0' : parts.hour);
+  const hour = Number(parts.hour);
   const minute = Number(parts.minute);
+  const second = Number(parts.second);
   const dateStr = `${parts.year}-${parts.month}-${parts.day}`;
   return {
     year: Number(parts.year),
@@ -50,14 +53,27 @@ function getKyivTimeParts(date = new Date()) {
     day: Number(parts.day),
     hour,
     minute,
+    second,
     nowMinutes: hour * 60 + minute,
     dateStr
   };
 }
 
 function getKyivTomorrowDateStr(baseDate = new Date()) {
-  const next = new Date(baseDate.getTime() + 24 * 60 * 60 * 1000);
+  const today = getKyivTimeParts(baseDate);
+  const next = new Date(Date.UTC(today.year, today.month - 1, today.day + 1, 12));
   return getKyivTimeParts(next).dateStr;
+}
+
+function formatKyivIso(date) {
+  const parts = getKyivTimeParts(date);
+  const utcSecond = Math.floor(date.getTime() / 1000) * 1000;
+  const localAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  const offsetMinutes = Math.round((localAsUtc - utcSecond) / 60000);
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const absoluteOffset = Math.abs(offsetMinutes);
+  const offset = `${sign}${pad2(Math.floor(absoluteOffset / 60))}:${pad2(absoluteOffset % 60)}`;
+  return `${parts.dateStr}T${pad2(parts.hour)}:${pad2(parts.minute)}:${pad2(parts.second)}.${String(date.getMilliseconds()).padStart(3, '0')}${offset}`;
 }
 
 function pad2(n) {
@@ -79,7 +95,7 @@ function hhmmToMinutes(hhmm, isEnd = false) {
   if (!m) return null;
   const h = Number(m[1]);
   const min = Number(m[2]);
-  if (h === 24 && min === 0) return 1440;
+  if (h === 24 && min === 0) return isEnd ? 1440 : null;
   if (h === 0 && min === 0 && isEnd) return 1440;
   if (h < 0 || h > 23 || min < 0 || min > 59) return null;
   return h * 60 + min;
@@ -713,7 +729,7 @@ function buildFinalQueues(parsedRangesByQueue, prevStatus, nowParts, nowIso) {
 
 function generateMockPayload() {
   const now = new Date();
-  const nowIso = now.toISOString();
+  const nowIso = formatKyivIso(now);
   const nowParts = getKyivTimeParts(now);
 
   // Anchor a guaranteed active outage + shift on 1.1 at any time of day
@@ -784,7 +800,7 @@ function generateMockPayload() {
 
 async function runLiveScrape() {
   const now = new Date();
-  const nowIso = now.toISOString();
+  const nowIso = formatKyivIso(now);
   const nowParts = getKyivTimeParts(now);
   const tomorrowDateStr = getKyivTomorrowDateStr(now);
   const prevStatus = readExistingStatus();
