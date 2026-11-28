@@ -5,19 +5,16 @@
     data: null,
     queue: localStorage.getItem("svitlo.queue") || "1.1",
     day: "today",
-    live: localStorage.getItem("svitlo.liveCapsuleEnabled") !== null
-      ? localStorage.getItem("svitlo.liveCapsuleEnabled") !== "false"
-      : localStorage.getItem("svitlo.live") !== "false",
+    warn15MinEnabled: localStorage.getItem("svitlo.warn15MinEnabled") !== "false",
     timer: null,
     toastTimer: null,
-    nativeSignature: "",
-    capsuleToggleRevision: 0,
-    pendingCapsuleToggle: 0
+    nativeSignature: ""
   };
   const $ = (id) => document.getElementById(id);
   const elements = {
     hero: $("heroCard"), status: $("statusBadge"), heroCaption: $("heroCaption"), nextEvent: $("nextEvent"),
     countdown: $("countdown"), progress: $("progressFill"), periodStart: $("periodStart"), periodEnd: $("periodEnd"),
+    progressTrack: document.querySelector(".progress-track"), progressLegend: document.querySelector(".progress-legend"),
     updated: $("updatedLabel"), balance: $("balance"), date: $("scheduleDate"), timeline: $("timeline"),
     intervals: $("intervalList"), intervalCount: $("intervalCount"), tomorrowDot: $("tomorrowDot"),
     toast: $("toast"), queueDialog: $("queueDialog")
@@ -30,19 +27,19 @@
     return `${target.getFullYear()}-${String(target.getMonth() + 1).padStart(2, "0")}-${String(target.getDate()).padStart(2, "0")}`;
   }
 
-  function dayData() {
+  function dayData(day = state.day) {
     const queueData = queues(state.data)[state.queue];
-    const rootDay = state.day === "tomorrow" ? state.data?.tomorrow : state.data;
-    const raw = state.day === "tomorrow"
+    const rootDay = day === "tomorrow" ? state.data?.tomorrow : state.data;
+    const raw = day === "tomorrow"
       ? rootDay?.queues?.[state.queue]
       : queueData?.timeline;
-    const legacy = queueData?.[state.day];
+    const legacy = queueData?.[day];
     const sourceAvailable = !["fallback_empty", "mock"].includes(state.data?.sourceStatus);
     const intervals = Array.isArray(raw)
       ? raw.map((item) => ({ start: item.from, end: item.to, state: item.on ? "on" : "off" }))
       : legacy?.intervals || [];
     return {
-      date: rootDay?.date || legacy?.date || getDay(state.day),
+      date: rootDay?.date || legacy?.date || getDay(day),
       published: sourceAvailable && (Array.isArray(raw) || Boolean(legacy?.published)),
       intervals
     };
@@ -83,14 +80,54 @@
     return now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
   }
 
+  function nextOutage(now = new Date()) {
+    const nowTimestamp = now.getTime();
+    for (const [day, offset] of [["today", 0], ["tomorrow", 1]]) {
+      const schedule = dayData(day);
+      if (!schedule.published) continue;
+      const segments = normalizeIntervals(schedule.intervals);
+      const base = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      for (let index = 0; index < segments.length; index += 1) {
+        const segment = segments[index];
+        if (segment.on) continue;
+        const timestamp = new Date(
+          base.getFullYear(), base.getMonth(), base.getDate(),
+          Math.floor(segment.start / 60), segment.start % 60
+        ).getTime();
+        if (timestamp <= nowTimestamp) continue;
+        const previousOn = segments.slice(0, index).reverse().find((item) => item.on);
+        const periodStart = previousOn
+          ? new Date(
+            base.getFullYear(), base.getMonth(), base.getDate(),
+            Math.floor(previousOn.start / 60), previousOn.start % 60
+          ).getTime()
+          : new Date(base.getFullYear(), base.getMonth(), base.getDate()).getTime();
+        return { day, timestamp, periodStart, minute: segment.start };
+      }
+    }
+    return null;
+  }
+
+  function formatOutageDate(timestamp, day) {
+    const label = day === "today" ? "Сьогодні" : "Завтра";
+    const date = new Date(timestamp);
+    const time = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+    const dateText = new Intl.DateTimeFormat("uk-UA", { day: "numeric", month: "short" }).format(date);
+    return `${time} • ${label}, ${dateText}`;
+  }
+
   function render() {
     const schedule = dayData();
     const segments = normalizeIntervals(schedule.intervals);
+    const todaySchedule = dayData("today");
+    const todaySegments = normalizeIntervals(todaySchedule.intervals);
+    const tomorrowSchedule = dayData("tomorrow");
     const now = currentMinute();
+    const nowTimestamp = Date.now();
     const isViewingToday = state.day === "today";
-    const active = segments.find((item) => now >= item.start && now < item.end);
-    const next = active || segments.find((item) => item.start > now);
-    const known = Boolean(schedule.published && segments.length);
+    const active = todaySegments.find((item) => now >= item.start && now < item.end);
+    const next = todaySegments.find((item) => item.start > now);
+    const known = Boolean(todaySchedule.published && todaySegments.length);
     const onMinutes = segments.filter((item) => item.on).reduce((sum, item) => sum + item.end - item.start, 0);
     const offMinutes = segments.filter((item) => !item.on).reduce((sum, item) => sum + item.end - item.start, 0);
     const currentIsOn = active ? active.on : next ? !next.on : null;
@@ -98,28 +135,43 @@
     const off = known && active && !active.on;
     elements.hero.className = `hero-card ${known ? off ? "state-off" : "state-on" : "state-unknown"}`;
     elements.status.innerHTML = `<i></i><span>${statusText}</span>`;
-    elements.heroCaption.textContent = isViewingToday ? "Поточний статус" : "Прогноз на завтра";
-    if (!known) {
-      elements.nextEvent.textContent = "Графік ще не опубліковано";
-      elements.countdown.textContent = "--:--:--";
+    elements.heroCaption.textContent = "Наступне вимкнення";
+    const target = nextOutage();
+    if (target) {
+      elements.countdown.hidden = false;
+      elements.progressTrack.hidden = false;
+      elements.progressLegend.hidden = false;
+      elements.nextEvent.textContent = formatOutageDate(target.timestamp, target.day);
+      elements.countdown.textContent = countdown(Math.max(0, Math.floor((target.timestamp - nowTimestamp) / 1000)));
+      const duration = target.timestamp - target.periodStart;
+      elements.progress.style.width = `${duration > 0
+        ? Math.max(0, Math.min(100, ((nowTimestamp - target.periodStart) / duration) * 100))
+        : 0}%`;
+      const periodStart = new Date(target.periodStart);
+      elements.periodStart.textContent = formatTime(periodStart.getHours() * 60 + periodStart.getMinutes());
+      elements.periodEnd.textContent = formatTime(target.minute);
+    } else if (todaySchedule.published && tomorrowSchedule.published) {
+      elements.nextEvent.textContent = "Вимкнень не заплановано";
+      elements.countdown.hidden = true;
+      elements.progressTrack.hidden = true;
+      elements.progressLegend.hidden = true;
       elements.progress.style.width = "0%";
       elements.periodStart.textContent = "—";
       elements.periodEnd.textContent = "—";
-    } else if (next) {
-      const boundary = active ? active.end : next.start;
-      const eventIsOn = active ? !active.on : next.on;
-      elements.nextEvent.textContent = `${eventIsOn ? "Увімкнуть" : "Вимкнуть"} о ${formatTime(boundary)}`;
-      const remainingSeconds = Math.max(0, Math.floor((boundary - now) * 60));
-      elements.countdown.textContent = countdown(remainingSeconds);
-      const periodStart = active ? active.start : Math.max(0, segments[segments.indexOf(next) - 1]?.end || 0);
-      elements.progress.style.width = active
-        ? `${Math.max(0, Math.min(100, ((now - active.start) / (active.end - active.start)) * 100))}%`
-        : "0%";
-      elements.periodStart.textContent = formatTime(periodStart);
-      elements.periodEnd.textContent = formatTime(boundary);
-    } else {
-      elements.nextEvent.textContent = "Немає запланованих змін";
+    } else if (!known) {
+      elements.nextEvent.textContent = "Графік ще не опубліковано";
       elements.countdown.textContent = "--:--:--";
+      elements.countdown.hidden = false;
+      elements.progressTrack.hidden = false;
+      elements.progressLegend.hidden = false;
+      elements.progress.style.width = "0%";
+      elements.periodStart.textContent = "—";
+      elements.periodEnd.textContent = "—";
+    } else {
+      elements.nextEvent.textContent = "Графік на завтра ще не опубліковано";
+      elements.countdown.hidden = true;
+      elements.progressTrack.hidden = true;
+      elements.progressLegend.hidden = true;
       elements.progress.style.width = "0%";
       elements.periodStart.textContent = "—";
       elements.periodEnd.textContent = "—";
@@ -130,9 +182,7 @@
       ? `Зі світлом: ${formatDuration(onMinutes)} <span>•</span> Без світла: ${formatDuration(offMinutes)}`
       : "Зі світлом: — <span>•</span> Без світла: —";
     elements.date.textContent = schedule.date || (state.day === "today" ? "сьогодні" : "завтра");
-    const tomorrowSchedule = state.data?.tomorrow?.queues?.[state.queue];
-    const tomorrowPublished = Array.isArray(tomorrowSchedule) || queues(state.data)[state.queue]?.tomorrow?.published;
-    elements.tomorrowDot.hidden = !tomorrowPublished || ["fallback_empty", "mock"].includes(state.data?.sourceStatus);
+    elements.tomorrowDot.hidden = !tomorrowSchedule.published;
     elements.updated.textContent = state.data?.updatedAt ? `Оновлено ${new Date(state.data.updatedAt).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" })}` : "Графік не оновлено";
     renderTimeline(segments, now, isViewingToday);
     renderIntervals(segments);
@@ -200,29 +250,18 @@
     const status = !usable ? "Немає даних" : active ? (active.on ? "Світло є" : "Світла немає") : next ? (next.on ? "Світла немає" : "Світло є") : "Немає даних";
     const boundary = active ? active.end : next?.start;
     const date = getDay("today");
+    const nextOutageTimestamp = nextOutage()?.timestamp || 0;
     const timestamp = boundary == null ? 0 : new Date(`${date}T${formatTime(boundary)}:00`).getTime();
-    const signature = [state.queue, state.live, status, timestamp, state.data?.updatedAt].join("|");
+    const signature = [state.queue, state.warn15MinEnabled, status, timestamp, nextOutageTimestamp, state.data?.updatedAt].join("|");
     if (signature === state.nativeSignature) return;
     state.nativeSignature = signature;
-    const toggleRevision = state.pendingCapsuleToggle;
     native.setSettings({
       queue: state.queue,
-      liveCapsuleEnabled: state.live,
+      warn15MinEnabled: state.warn15MinEnabled,
       statusJson: statusPayload(),
       statusText: status,
       nextSwitchTimestampMs: timestamp
-    }).then((result) => {
-      if (!toggleRevision || state.pendingCapsuleToggle !== toggleRevision) return;
-      state.pendingCapsuleToggle = 0;
-      if (state.live && result.needsSystemPermission) {
-        showToast("Дозвольте сповіщення в режимі реального часу для Live Capsule");
-        native.openLiveCapsuleSettings().catch((error) => {
-          console.warn("Opening Live Capsule settings failed", error);
-          showToast("Не вдалося відкрити налаштування телефону");
-        });
-      }
     }).catch((error) => {
-      if (toggleRevision && state.pendingCapsuleToggle === toggleRevision) state.pendingCapsuleToggle = 0;
       console.warn("Native status update failed", error);
     });
   }
@@ -316,26 +355,11 @@
   }
   $("refreshButton").addEventListener("click", fetchSchedule);
   $("shareButton").addEventListener("click", shareSchedule);
-  $("liveStatusToggle").checked = state.live;
-  $("liveStatusToggle").addEventListener("change", (event) => {
-    state.live = event.target.checked;
-    state.pendingCapsuleToggle = ++state.capsuleToggleRevision;
-    localStorage.setItem("svitlo.liveCapsuleEnabled", String(state.live));
+  $("warn15MinToggle").checked = state.warn15MinEnabled;
+  $("warn15MinToggle").addEventListener("change", (event) => {
+    state.warn15MinEnabled = event.target.checked;
+    localStorage.setItem("svitlo.warn15MinEnabled", String(state.warn15MinEnabled));
     render();
-  });
-  $("liveCapsuleSettings").addEventListener("click", async () => {
-    const native = window.Capacitor?.Plugins?.SvitloNative;
-    if (!native?.openLiveCapsuleSettings) {
-      showToast("Системне налаштування доступне лише в Android-додатку");
-      return;
-    }
-    try {
-      await native.getLiveCapsuleStatus();
-      await native.openLiveCapsuleSettings();
-    } catch (error) {
-      console.warn("Opening Live Capsule settings failed", error);
-      showToast("Не вдалося відкрити налаштування телефону");
-    }
   });
 
   setupQueueSheet();

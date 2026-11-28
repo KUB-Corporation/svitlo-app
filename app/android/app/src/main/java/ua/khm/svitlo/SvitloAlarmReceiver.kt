@@ -10,7 +10,9 @@ class SvitloAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val queue = intent.getStringExtra("queue") ?: SvitloPrefs.queue(context)
         val switchAt = intent.getLongExtra("switchAt", 0L)
-        if (switchAt > 0) SvitloNotificationHelper.showPreOutage(context, queue, switchAt)
+        if (SvitloPrefs.warn15MinEnabled(context) && switchAt > 0) {
+            SvitloNotificationHelper.showPreOutage(context, queue, switchAt)
+        }
         WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<SvitloSyncWorker>().build())
     }
 }

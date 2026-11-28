@@ -17,7 +17,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
-import java.lang.reflect.InvocationTargetException
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -26,33 +25,21 @@ import java.util.TimeZone
 
 object SvitloNotificationHelper {
     const val LIVE_NOTIFICATION_ID = 1001
-    const val LIVE_CAPSULE_NOTIFICATION_ID = 1002
     const val ACTION_REPOST_ONGOING = "ua.khm.svitlo.ACTION_REPOST_ONGOING"
     private const val LEGACY_LIVE_NOTIFICATION_ID = 5101
     private const val ALERT_NOTIFICATION_ID = 5102
     private const val CHANGE_NOTIFICATION_ID = 5103
     private const val CHANNEL_LIVE = "svitlo_live_status"
-    private const val CHANNEL_LIVE_CAPSULE = "svitlo_live_capsule"
     private const val CHANNEL_ALERTS = "svitlo_alerts"
     private const val REMINDER_REQUEST_CODE = 6310
-    private const val GREEN = 0xFF10B981.toInt()
-    private const val RED = 0xFFEF4444.toInt()
-    private const val UNKNOWN = 0xFF64748B.toInt()
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_LIVE, "Постійний статус", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Живий таймер до наступної зміни графіка"
+            description = "Таймер до наступної зміни графіка"
             setShowBadge(false)
             enableLights(false)
-            setSound(null, null)
-            enableVibration(false)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        })
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_LIVE_CAPSULE, "Жива капсула", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Статус світла для системної живої капсули"
-            setShowBadge(false)
             setSound(null, null)
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -69,10 +56,6 @@ object SvitloNotificationHelper {
         return buildOngoingNotification(context, status, queue)
     }
 
-    fun clearLiveStatus(context: Context) {
-        context.getSystemService(NotificationManager::class.java).cancel(LIVE_CAPSULE_NOTIFICATION_ID)
-    }
-
     fun showLiveStatus(context: Context) {
         updateAllNotifications(context)
     }
@@ -83,23 +66,13 @@ object SvitloNotificationHelper {
         val status = currentStatus(context, queue)
         val notifications = NotificationManagerCompat.from(context)
         notifications.cancel(LEGACY_LIVE_NOTIFICATION_ID)
-        val liveCapsuleEnabled = SvitloPrefs.liveCapsuleEnabled(context)
-        if (!liveCapsuleEnabled) {
-            notifications.cancel(LIVE_CAPSULE_NOTIFICATION_ID)
-        }
+        notifications.cancel(1002)
         if (!hasNotificationPermission(context)) return
 
         try {
             notifications.notify(LIVE_NOTIFICATION_ID, buildOngoingNotification(context, status, queue))
         } catch (error: SecurityException) {
             Log.w("SvitloNotifications", "Could not publish the timeline notification", error)
-        }
-        if (liveCapsuleEnabled) {
-            try {
-                notifications.notify(LIVE_CAPSULE_NOTIFICATION_ID, buildLiveCapsule(context, status, queue))
-            } catch (error: SecurityException) {
-                Log.w("SvitloNotifications", "Could not publish the Live Capsule notification", error)
-            }
         }
     }
 
@@ -256,72 +229,6 @@ object SvitloNotificationHelper {
             .build()
     }
 
-    private fun buildLiveCapsule(context: Context, status: CurrentStatus?, queue: String): Notification {
-        val prefs = SvitloPrefs.prefs(context)
-        val stateText = prefs.getString(SvitloPrefs.KEY_STATUS_TEXT, "Статус невідомий") ?: "Статус невідомий"
-        val isLightOn = status?.isLightOn ?: when (stateText) {
-            "Світло є" -> true
-            "Світла немає" -> false
-            else -> null
-        }
-        val timestamp = nextSwitchTimestamp(context, status)
-        val timeText = if (timestamp > 0) {
-            SimpleDateFormat("HH:mm", Locale("uk", "UA")).format(Date(timestamp))
-        } else {
-            "—"
-        }
-        val shortText = "${when (isLightOn) {
-            true -> "Є"
-            false -> "Нема"
-            null -> "?"
-        }} $timeText"
-        val color = when (isLightOn) {
-            true -> GREEN
-            false -> RED
-            null -> UNKNOWN
-        }
-        val builder = notificationBuilder(context, CHANNEL_LIVE_CAPSULE)
-            .setSmallIcon(R.drawable.ic_stat_svitlo)
-            .setContentTitle(
-                "${when (isLightOn) {
-                    true -> "Світло є"
-                    false -> "Немає світла"
-                    null -> "Статус невідомий"
-                }} • до $timeText"
-            )
-            .setContentText("Черга $queue • Залишилось до зміни")
-            .setCategory(Notification.CATEGORY_STATUS)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setShowWhen(timestamp > 0)
-            .setWhen(timestamp)
-            .setUsesChronometer(timestamp > System.currentTimeMillis())
-            .setColor(color)
-            .setPriority(Notification.PRIORITY_HIGH)
-            .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentIntent(openAppPendingIntent(context))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) builder.setChronometerCountDown(true)
-        applyPromotedFields(builder, shortText)
-        return builder.build()
-    }
-
-    private fun nextSwitchTimestamp(context: Context, status: CurrentStatus?): Long {
-        if (status == null) return SvitloPrefs.prefs(context).getLong(SvitloPrefs.KEY_NEXT_SWITCH, 0L)
-        val targetMinutes = SvitloSchedule.hhmmToMinutes(status.nextChangeAt, true) ?: return 0L
-        val calendar = Calendar.getInstance(TimeZone.getTimeZone("Europe/Kyiv"))
-        if (targetMinutes >= 1440) {
-            calendar.add(Calendar.DAY_OF_YEAR, 1)
-            calendar.set(Calendar.HOUR_OF_DAY, 0)
-            calendar.set(Calendar.MINUTE, 0)
-        } else {
-            calendar.set(Calendar.HOUR_OF_DAY, targetMinutes / 60)
-            calendar.set(Calendar.MINUTE, targetMinutes % 60)
-        }
-        calendar.set(Calendar.SECOND, 0)
-        calendar.set(Calendar.MILLISECOND, 0)
-        return calendar.timeInMillis
-    }
-
     private fun openAppPendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -355,7 +262,6 @@ object SvitloNotificationHelper {
             .setContentText("Черга $queue • За 15 хвилин вимкнуть світло")
             .setCategory(Notification.CATEGORY_EVENT)
             .setPriority(Notification.PRIORITY_HIGH)
-            .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(true)
             .setWhen(switchAt)
@@ -376,7 +282,6 @@ object SvitloNotificationHelper {
             .setContentText("Змінився графік для черги $queue на сьогодні або завтра")
             .setCategory(Notification.CATEGORY_EVENT)
             .setPriority(Notification.PRIORITY_HIGH)
-            .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(nextSwitch > 0)
             .setWhen(nextSwitch)
@@ -442,6 +347,7 @@ object SvitloNotificationHelper {
         val manager = context.getSystemService(AlarmManager::class.java)
         val pendingIntent = reminderPendingIntent(context, queue, afterTimestamp)
         manager.cancel(pendingIntent)
+        if (!SvitloPrefs.warn15MinEnabled(context)) return
         val next = findNextSwitch(statusJson, queue, afterTimestamp) ?: return
         val triggerAt = next - 15 * 60 * 1000L
         if (triggerAt <= System.currentTimeMillis()) return
@@ -463,7 +369,7 @@ object SvitloNotificationHelper {
         val dayKeys = arrayOf("today", "tomorrow")
         for ((index, key) in dayKeys.withIndex()) {
             val intervals = intervalsFor(root, queue, key) ?: continue
-            val base = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, index) }
+            val base = Calendar.getInstance(TimeZone.getTimeZone("Europe/Kyiv")).apply { add(Calendar.DAY_OF_YEAR, index) }
             for (position in 0 until intervals.length()) {
                 val interval = intervals.optJSONObject(position) ?: continue
                 val state = interval.optString("state")
@@ -498,33 +404,8 @@ object SvitloNotificationHelper {
         return PendingIntent.getBroadcast(context, REMINDER_REQUEST_CODE, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun applyPromotedFields(builder: Notification.Builder, shortText: String) {
-        if (Build.VERSION.SDK_INT < 36) return
-        builder.extras.putBoolean("android.requestPromotedOngoing", true)
-        builder.extras.putCharSequence("android.shortCriticalText", shortText)
-        invokeOptional(builder, "setRequestPromotedOngoing", true)
-        invokeOptional(builder, "setShortCriticalText", shortText)
-    }
-
     private fun setTimeout(builder: Notification.Builder, durationMs: Long) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter(durationMs)
-    }
-
-    private fun invokeOptional(target: Any, methodName: String, value: Any) {
-        try {
-            val method = target.javaClass.methods.firstOrNull { candidate ->
-                candidate.name == methodName && candidate.parameterTypes.size == 1 &&
-                    (candidate.parameterTypes[0].isAssignableFrom(value.javaClass) ||
-                        (candidate.parameterTypes[0] == Boolean::class.javaPrimitiveType && value is Boolean))
-            } ?: return
-            method.invoke(target, value)
-        } catch (_: NoSuchMethodException) {
-            return
-        } catch (_: IllegalAccessException) {
-            return
-        } catch (_: InvocationTargetException) {
-            return
-        }
     }
 
     private fun notificationBuilder(context: Context, channel: String): Notification.Builder {

@@ -67,13 +67,10 @@ h2{margin:0;font:700 17px Manrope,sans-serif;letter-spacing:-.4px}
 .interval-row.off .interval-state{color:#ff9b8e}.interval-row.off .interval-state i{background:#ef5545}
 .empty-state{padding:17px;border:1px dashed rgba(255,255,255,.1);border-radius:15px;color:#8490a2;text-align:center;font-size:12px}
 .settings-card{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:23px;padding:15px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
-.settings-body{display:grid;gap:10px;min-width:0}
-.settings-copy{display:flex;align-items:center;gap:11px}
+.settings-copy{display:flex;align-items:center;gap:11px;min-width:0}
 .settings-copy strong,.settings-copy small{display:block}
 .settings-copy strong{font-size:11px;font-weight:600}
 .settings-copy small{margin-top:4px;color:#8290a2;font-size:10px}
-.settings-link{justify-self:start;padding:7px 10px;border:1px solid rgba(16,185,129,.24);border-radius:10px;background:rgba(16,185,129,.08);color:#72dfb9;font-size:10px;font-weight:600}
-.settings-link:active{background:rgba(16,185,129,.16)}
 .settings-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:12px;background:rgba(16,185,129,.12);color:#56dcae;font-size:19px}
 .switch{position:relative;flex:none;width:42px;height:24px}
 .switch input{position:absolute;opacity:0;width:1px;height:1px}

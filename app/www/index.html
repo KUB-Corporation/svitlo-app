@@ -29,9 +29,9 @@
         <span class="status-badge" id="statusBadge"><i></i><span>Завантаження</span></span>
         <span class="updated-label" id="updatedLabel">Графік не оновлено</span>
       </div>
-      <p class="hero-caption" id="heroCaption">Поточний статус</p>
+      <p class="hero-caption" id="heroCaption">Наступне вимкнення</p>
       <h1 class="next-event" id="nextEvent">Перевіряємо графік…</h1>
-      <div class="countdown" id="countdown" aria-label="Час до наступної події">--:--:--</div>
+      <div class="countdown" id="countdown" aria-label="Час до наступного вимкнення">--:--:--</div>
       <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
       <div class="progress-legend"><span id="periodStart">—</span><span id="periodEnd">—</span></div>
     </section>
@@ -65,11 +65,8 @@
     </section>
 
     <section class="settings-card">
-      <div class="settings-body">
-        <div class="settings-copy"><span class="settings-icon">◉</span><span><strong>Динамічний острів (Жива капсула)</strong><small>Постійний статус у шторці та системній капсулі</small></span></div>
-        <button class="settings-link" id="liveCapsuleSettings" type="button">Налаштувати капсулу в телефоні</button>
-      </div>
-      <label class="switch" aria-label="Динамічний острів (Жива капсула)"><input id="liveStatusToggle" type="checkbox" checked><span class="switch-track"></span></label>
+      <div class="settings-copy"><span class="settings-icon">◉</span><span><strong>Сповіщення за 15 хв до вимкнення</strong><small>Нагадування про найближче заплановане вимкнення</small></span></div>
+      <label class="switch" aria-label="Сповіщення за 15 хв до вимкнення"><input id="warn15MinToggle" type="checkbox" checked><span class="switch-track"></span></label>
     </section>
     <p class="source-note" id="sourceNote">Дані графіка: Хмельницькобленерго</p>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
