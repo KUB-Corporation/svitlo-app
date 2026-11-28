@@ -1,0 +1,7 @@
+node_modules/
+app/android/.gradle/
+app/android/build/
+app/android/app/build/
+app/android/local.properties
+.idea/
+*.iml

@@ -1,0 +1,14 @@
+{
+  "name": "svitlo-hoe-scraper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scraper for Khmelnytskoblenergo (hoe.com.ua) hourly outage schedules for all 12 subqueues",
+  "main": "fetch-schedule.js",
+  "scripts": {
+    "fetch": "node fetch-schedule.js",
+    "mock": "node fetch-schedule.js --mock"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0"
+  }
+}

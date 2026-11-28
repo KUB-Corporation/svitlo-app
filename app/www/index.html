@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090d14">
+  <title>Світло — графіки відключень</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Світло — головна">
+        <span class="brand-mark" aria-hidden="true">ϟ</span>
+        <span>Світло</span>
+      </a>
+      <div class="top-actions">
+        <button class="queue-pill" id="queueButton" aria-haspopup="dialog"><span class="queue-dot"></span><span id="queueValue">1.1</span><span class="chevron">⌄</span></button>
+        <button class="icon-button" id="refreshButton" aria-label="Оновити графік" title="Оновити">↻</button>
+        <button class="icon-button share-button" id="shareButton" aria-label="Поділитися графіком" title="Поділитися">↗</button>
+      </div>
+    </header>
+
+    <section class="hero-card" id="heroCard" aria-live="polite">
+      <div class="hero-orb"></div>
+      <div class="hero-topline">
+        <span class="status-badge" id="statusBadge"><i></i><span>Завантаження</span></span>
+        <span class="updated-label" id="updatedLabel">Графік не оновлено</span>
+      </div>
+      <p class="hero-caption" id="heroCaption">Поточний статус</p>
+      <h1 class="next-event" id="nextEvent">Перевіряємо графік…</h1>
+      <div class="countdown" id="countdown" aria-label="Час до наступної події">--:--:--</div>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-legend"><span id="periodStart">—</span><span id="periodEnd">—</span></div>
+    </section>
+
+    <section class="day-panel">
+      <div class="day-switch" role="tablist" aria-label="День графіка">
+        <button class="day-tab active" id="todayTab" role="tab" aria-selected="true">Сьогодні</button>
+        <button class="day-tab" id="tomorrowTab" role="tab" aria-selected="false">Завтра <span class="published-dot" id="tomorrowDot" hidden></span></button>
+      </div>
+      <div class="balance" id="balance">Зі світлом: — <span>•</span> Без світла: —</div>
+    </section>
+
+    <section class="timeline-card">
+      <div class="section-heading">
+        <div><p class="eyebrow">ДОБА</p><h2>Графік на <span id="scheduleDate">сьогодні</span></h2></div>
+        <span class="timeline-zone">00 — 24</span>
+      </div>
+      <div class="timeline-wrap">
+        <div class="timeline" id="timeline" aria-label="24-годинний графік"></div>
+        <div class="hour-labels"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+      </div>
+      <div class="legend"><span><i class="legend-on"></i>Світло є</span><span><i class="legend-off"></i>Світла немає</span><span><i class="legend-unknown"></i>Немає даних</span></div>
+    </section>
+
+    <section class="intervals-section">
+      <div class="section-heading">
+        <div><p class="eyebrow">РОЗКЛАД</p><h2>Інтервали</h2></div>
+        <span class="interval-count" id="intervalCount">0 інтервалів</span>
+      </div>
+      <div class="interval-list" id="intervalList"><div class="empty-state">Графік ще не опубліковано</div></div>
+    </section>
+
+    <section class="settings-card">
+      <div class="settings-copy"><span class="settings-icon">◉</span><span><strong>Постійний статус у шторці та острові</strong><small>Живий таймер до наступної зміни</small></span></div>
+      <label class="switch" aria-label="Постійний статус у шторці та острові"><input id="liveStatusToggle" type="checkbox" checked><span class="switch-track"></span></label>
+    </section>
+    <p class="source-note" id="sourceNote">Дані графіка: Хмельницькобленерго</p>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <dialog class="queue-dialog" id="queueDialog" aria-label="Оберіть чергу">
+    <div class="sheet-handle"></div><div class="sheet-heading"><div><p class="eyebrow">ВАША ЧЕРГА</p><h2>Оберіть підчергу</h2></div><button id="closeQueue" class="icon-button close-button" aria-label="Закрити">×</button></div>
+    <div class="queue-grid" id="queueGrid"></div>
+  </dialog>
+</body>
+</html>
