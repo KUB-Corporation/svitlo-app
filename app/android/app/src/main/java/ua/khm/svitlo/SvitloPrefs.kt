@@ -13,7 +13,7 @@ object SvitloPrefs {
 
     fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
     fun queue(context: Context) = prefs(context).getString(KEY_QUEUE, "1.1") ?: "1.1"
-    fun alwaysShow(context: Context) = prefs(context).getBoolean(
+    fun liveCapsuleEnabled(context: Context) = prefs(context).getBoolean(
         KEY_LIVE,
         prefs(context).getBoolean("always_show_live_status", true)
     )

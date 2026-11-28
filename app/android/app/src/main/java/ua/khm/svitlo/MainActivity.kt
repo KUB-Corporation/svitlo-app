@@ -20,4 +20,9 @@ class MainActivity : BridgeActivity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4201)
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        SvitloNotificationHelper.updateAllNotifications(this)
+    }
 }

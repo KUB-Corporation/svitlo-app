@@ -10,7 +10,9 @@
       : localStorage.getItem("svitlo.live") !== "false",
     timer: null,
     toastTimer: null,
-    nativeSignature: ""
+    nativeSignature: "",
+    capsuleToggleRevision: 0,
+    pendingCapsuleToggle: 0
   };
   const $ = (id) => document.getElementById(id);
   const elements = {
@@ -202,13 +204,27 @@
     const signature = [state.queue, state.live, status, timestamp, state.data?.updatedAt].join("|");
     if (signature === state.nativeSignature) return;
     state.nativeSignature = signature;
+    const toggleRevision = state.pendingCapsuleToggle;
     native.setSettings({
       queue: state.queue,
       liveCapsuleEnabled: state.live,
       statusJson: statusPayload(),
       statusText: status,
       nextSwitchTimestampMs: timestamp
-    }).catch((error) => console.warn("Native status update failed", error));
+    }).then((result) => {
+      if (!toggleRevision || state.pendingCapsuleToggle !== toggleRevision) return;
+      state.pendingCapsuleToggle = 0;
+      if (state.live && result.needsSystemPermission) {
+        showToast("Дозвольте сповіщення в режимі реального часу для Live Capsule");
+        native.openLiveCapsuleSettings().catch((error) => {
+          console.warn("Opening Live Capsule settings failed", error);
+          showToast("Не вдалося відкрити налаштування телефону");
+        });
+      }
+    }).catch((error) => {
+      if (toggleRevision && state.pendingCapsuleToggle === toggleRevision) state.pendingCapsuleToggle = 0;
+      console.warn("Native status update failed", error);
+    });
   }
 
   function showToast(message) {
@@ -303,6 +319,7 @@
   $("liveStatusToggle").checked = state.live;
   $("liveStatusToggle").addEventListener("change", (event) => {
     state.live = event.target.checked;
+    state.pendingCapsuleToggle = ++state.capsuleToggleRevision;
     localStorage.setItem("svitlo.liveCapsuleEnabled", String(state.live));
     render();
   });

@@ -8,6 +8,10 @@ import androidx.work.WorkManager
 
 class SvitloBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == SvitloNotificationHelper.ACTION_REPOST_ONGOING) {
+            SvitloNotificationHelper.updateAllNotifications(context)
+            return
+        }
         val manager = WorkManager.getInstance(context)
         SvitloSyncWorker.schedulePeriodic(context)
         manager.enqueue(OneTimeWorkRequestBuilder<SvitloSyncWorker>().build())

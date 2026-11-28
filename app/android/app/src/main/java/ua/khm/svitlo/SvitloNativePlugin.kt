@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -20,9 +21,9 @@ class SvitloNativePlugin : Plugin() {
     @PluginMethod
     fun setSettings(call: PluginCall) {
         val queue = call.getString("queue") ?: SvitloPrefs.queue(context)
-        val alwaysShow = call.getBoolean("liveCapsuleEnabled")
+        val liveCapsuleEnabled = call.getBoolean("liveCapsuleEnabled")
             ?: call.getBoolean("alwaysShowLiveStatus")
-            ?: SvitloPrefs.alwaysShow(context)
+            ?: SvitloPrefs.liveCapsuleEnabled(context)
         val statusJson = call.getString("statusJson") ?: SvitloPrefs.statusJson(context)
         val statusText = call.getString("statusText") ?: ""
         val nextSwitch = call.getLong("nextSwitchTimestampMs") ?: 0L
@@ -34,16 +35,23 @@ class SvitloNativePlugin : Plugin() {
             return
         }
 
-        SvitloPrefs.saveSettings(context, queue, alwaysShow, statusJson, statusText, nextSwitch)
+        SvitloPrefs.saveSettings(context, queue, liveCapsuleEnabled, statusJson, statusText, nextSwitch)
         SvitloNotificationHelper.planNextReminder(context, statusJson, queue)
         SvitloWidgetProvider.updateAll(context)
-        if (alwaysShow) {
-            ContextCompat.startForegroundService(context, Intent(context, SvitloForegroundService::class.java))
-        } else {
-            context.stopService(Intent(context, SvitloForegroundService::class.java))
-            SvitloNotificationHelper.clearLiveStatus(context)
-        }
-        call.resolve(JSObject().put("saved", true))
+        SvitloNotificationHelper.updateAllNotifications(context)
+        ContextCompat.startForegroundService(context, Intent(context, SvitloForegroundService::class.java))
+        val needsSystemPermission = liveCapsuleEnabled && (
+            !SvitloNotificationHelper.hasNotificationPermission(context) ||
+                !NotificationManagerCompat.from(context).areNotificationsEnabled() ||
+                (Build.VERSION.SDK_INT >= 36 &&
+                    !context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications())
+            )
+        call.resolve(
+            JSObject()
+                .put("saved", true)
+                .put("enabled", liveCapsuleEnabled)
+                .put("needsSystemPermission", needsSystemPermission)
+        )
     }
 
     @PluginMethod
