@@ -42,11 +42,10 @@ class SvitloSyncWorker(context: Context, params: WorkerParameters) : Worker(cont
         val newQueue = parsed.optJSONObject("queues")?.optJSONObject(queue)
         if (newQueue == null) return Result.failure()
         val oldJson = prefs.getString(SvitloPrefs.KEY_LAST_SYNC, null)
+        var scheduleChanged = false
         if (oldJson != null) {
             try {
-                if (changed(JSONObject(oldJson), parsed, queue)) {
-                    SvitloNotificationHelper.showScheduleChanged(applicationContext, queue)
-                }
+                scheduleChanged = changed(JSONObject(oldJson), parsed, queue)
             } catch (_: JSONException) {
                 return Result.failure()
             }
@@ -56,6 +55,7 @@ class SvitloSyncWorker(context: Context, params: WorkerParameters) : Worker(cont
         prefs.edit().putString(SvitloPrefs.KEY_STATUS, statusJson).putString(SvitloPrefs.KEY_LAST_SYNC, statusJson).apply()
         SvitloNotificationHelper.updateSnapshot(applicationContext, statusJson, queue)
         SvitloNotificationHelper.planNextReminder(applicationContext, statusJson, queue)
+        if (scheduleChanged) SvitloNotificationHelper.showScheduleChanged(applicationContext, queue)
         SvitloWidgetProvider.updateAll(applicationContext)
         SvitloNotificationHelper.showLiveStatus(applicationContext)
         return Result.success()

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notif_text_primary">#F8FAFC</color>
+    <color name="notif_text_secondary">#CBD5E1</color>
+    <color name="notif_queue_bg">#1E3A5F</color>
+    <color name="notif_queue_text">#BAE6FD</color>
+    <color name="notif_shift_bg">#451A03</color>
+    <color name="notif_shift_text">#FED7AA</color>
+    <color name="notif_timeline_label">#94A3B8</color>
+</resources>

@@ -5,6 +5,11 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -22,6 +27,9 @@ object SvitloNotificationHelper {
     private const val CHANNEL_LIVE = "svitlo_live_status"
     private const val CHANNEL_ALERTS = "svitlo_alerts"
     private const val REMINDER_REQUEST_CODE = 6310
+    private const val GREEN = 0xFF10B981.toInt()
+    private const val RED = 0xFFEF4444.toInt()
+    private const val UNKNOWN = 0xFF64748B.toInt()
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -44,6 +52,16 @@ object SvitloNotificationHelper {
         val whenText = if (state == "Світла немає") "Увімкнуть" else "Світло до"
         val time = if (timestamp > 0) SimpleDateFormat("HH:mm", Locale("uk", "UA")).format(Date(timestamp)) else "—"
         val title = "$whenText $time"
+        val shortText = "${when (state) {
+            "Світло є" -> "Є"
+            "Світла немає" -> "Нема"
+            else -> "?"
+        }} • $time"
+        val color = when (state) {
+            "Світло є" -> GREEN
+            "Світла немає" -> RED
+            else -> UNKNOWN
+        }
         val builder = notificationBuilder(context, CHANNEL_LIVE)
             .setSmallIcon(R.drawable.ic_stat_svitlo)
             .setContentTitle(title)
@@ -54,11 +72,11 @@ object SvitloNotificationHelper {
             .setShowWhen(timestamp > 0)
             .setWhen(timestamp)
             .setUsesChronometer(timestamp > System.currentTimeMillis())
+            .setColor(color)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) builder.setChronometerCountDown(true)
-        if (Build.VERSION.SDK_INT >= 36) {
-            invokeOptional(builder, "setRequestPromotedOngoing", true)
-            invokeOptional(builder, "setShortCriticalText", title)
-        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setColorized(true)
+        applyPromotedFields(builder, shortText)
+        applyDayStatusStyle(builder, SvitloPrefs.statusJson(context), queue)
         return builder.build()
     }
 
@@ -79,35 +97,45 @@ object SvitloNotificationHelper {
     fun showPreOutage(context: Context, queue: String, switchAt: Long) {
         createChannels(context)
         val title = "Вимкнуть о ${SimpleDateFormat("HH:mm", Locale("uk", "UA")).format(Date(switchAt))}"
+        val shortText = "Вимкнуть • ${SimpleDateFormat("HH:mm", Locale("uk", "UA")).format(Date(switchAt))}"
         val builder = notificationBuilder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_svitlo)
             .setContentTitle(title)
             .setContentText("Черга $queue • За 15 хвилин вимкнуть світло")
             .setCategory(Notification.CATEGORY_EVENT)
             .setPriority(Notification.PRIORITY_HIGH)
-            .setAutoCancel(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(true)
             .setWhen(switchAt)
             .setUsesChronometer(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) builder.setChronometerCountDown(true)
-        if (Build.VERSION.SDK_INT >= 36) {
-            invokeOptional(builder, "setRequestPromotedOngoing", true)
-            invokeOptional(builder, "setShortCriticalText", title)
-        }
+        setTimeout(builder, 15 * 60 * 1000L)
+        applyPromotedFields(builder, shortText)
         context.getSystemService(NotificationManager::class.java).notify(ALERT_NOTIFICATION_ID, builder.build())
         planNextReminder(context, SvitloPrefs.statusJson(context), queue, switchAt)
     }
 
     fun showScheduleChanged(context: Context, queue: String) {
         createChannels(context)
+        val nextSwitch = SvitloPrefs.prefs(context).getLong(SvitloPrefs.KEY_NEXT_SWITCH, 0L)
+        val shortText = "Графік • $queue"
         val notification = notificationBuilder(context, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_svitlo)
             .setContentTitle("Графік оновлено")
             .setContentText("Змінився графік для черги $queue на сьогодні або завтра")
             .setCategory(Notification.CATEGORY_EVENT)
             .setPriority(Notification.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .build()
-        context.getSystemService(NotificationManager::class.java).notify(CHANGE_NOTIFICATION_ID, notification)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(nextSwitch > 0)
+            .setWhen(nextSwitch)
+            .setUsesChronometer(nextSwitch > System.currentTimeMillis())
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) notification.setChronometerCountDown(true)
+        setTimeout(notification, 5 * 60 * 1000L)
+        applyPromotedFields(notification, shortText)
+        val built = notification.build()
+        context.getSystemService(NotificationManager::class.java).notify(CHANGE_NOTIFICATION_ID, built)
     }
 
     fun updateSnapshot(context: Context, statusJson: String, queue: String) {
@@ -219,6 +247,128 @@ object SvitloNotificationHelper {
             .putExtra("queue", queue)
             .putExtra("switchAt", switchAt)
         return PendingIntent.getBroadcast(context, REMINDER_REQUEST_CODE, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private data class DaySegment(val start: Int, val end: Int, val on: Boolean?) {
+        val length: Int get() = end - start
+    }
+
+    private fun applyPromotedFields(builder: Notification.Builder, shortText: String) {
+        if (Build.VERSION.SDK_INT < 36) return
+        builder.extras.putBoolean("android.requestPromotedOngoing", true)
+        builder.extras.putCharSequence("android.shortCriticalText", shortText)
+        invokeOptional(builder, "setRequestPromotedOngoing", true)
+        invokeOptional(builder, "setShortCriticalText", shortText)
+    }
+
+    private fun setTimeout(builder: Notification.Builder, durationMs: Long) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter(durationMs)
+    }
+
+    private fun applyDayStatusStyle(builder: Notification.Builder, statusJson: String, queue: String) {
+        val segments = daySegments(statusJson, queue)
+        if (segments.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= 36) {
+            val style = Notification.ProgressStyle()
+                .setStyledByProgress(false)
+                .setProgress(Calendar.getInstance().let {
+                    it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE)
+                })
+            segments.forEach { segment ->
+                val color = when (segment.on) {
+                    true -> GREEN
+                    false -> RED
+                    null -> UNKNOWN
+                }
+                style.addProgressSegment(Notification.ProgressStyle.Segment(segment.length).setColor(color))
+            }
+            builder.setStyle(style)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            builder.setStyle(Notification.BigPictureStyle().bigPicture(dayStatusBitmap(segments)))
+        }
+    }
+
+    private fun daySegments(statusJson: String, queue: String): List<DaySegment> {
+        val root = try {
+            JSONObject(statusJson)
+        } catch (_: org.json.JSONException) {
+            return emptyList()
+        }
+        val intervals = intervalsFor(root, queue, "today") ?: return emptyList()
+        val parsed = mutableListOf<DaySegment>()
+        for (index in 0 until intervals.length()) {
+            val interval = intervals.optJSONObject(index) ?: continue
+            val start = (interval.optString("from").ifEmpty { interval.optString("start") }).toMinuteOrNull() ?: continue
+            val end = (interval.optString("to").ifEmpty { interval.optString("end") }).toMinuteOrNull() ?: continue
+            if (start >= end || start >= 1440) continue
+            val on = interval.optString("state").let { value ->
+                if (value.isNotEmpty()) value == "on" else interval.optBoolean("on", false)
+            }
+            parsed.add(DaySegment(start.coerceAtLeast(0), end.coerceAtMost(1440), on))
+        }
+        if (parsed.isEmpty()) return emptyList()
+        parsed.sortBy { it.start }
+        val complete = mutableListOf<DaySegment>()
+        var cursor = 0
+        parsed.forEach { interval ->
+            val start = interval.start.coerceAtLeast(cursor)
+            if (start > cursor) complete.add(DaySegment(cursor, start, null))
+            val end = interval.end.coerceAtMost(1440)
+            if (end > start) complete.add(DaySegment(start, end, interval.on))
+            cursor = maxOf(cursor, end)
+        }
+        if (cursor < 1440) complete.add(DaySegment(cursor, 1440, null))
+        return complete.filter { it.length > 0 }
+    }
+
+    private fun dayStatusBitmap(segments: List<DaySegment>): Bitmap {
+        val width = 960
+        val height = 120
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val padding = 32f
+        val trackTop = 42f
+        val trackBottom = 82f
+        val trackWidth = width - padding * 2
+        val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF263241.toInt() }
+        canvas.drawRoundRect(RectF(padding, trackTop, width - padding, trackBottom), 12f, 12f, backgroundPaint)
+        canvas.save()
+        canvas.clipRect(padding, trackTop, width - padding, trackBottom)
+        segments.forEach { segment ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = when (segment.on) {
+                    true -> GREEN
+                    false -> RED
+                    null -> UNKNOWN
+                }
+            }
+            val left = padding + trackWidth * segment.start / 1440f
+            val right = padding + trackWidth * segment.end / 1440f
+            canvas.drawRect(left, trackTop, right, trackBottom, paint)
+        }
+        canvas.restore()
+        val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 20f
+        }
+        listOf(0, 360, 720, 1080, 1440).forEach { minute ->
+            val label = when (minute) {
+                1440 -> "24"
+                else -> String.format(Locale.ROOT, "%02d", minute / 60)
+            }
+            val x = padding + trackWidth * minute / 1440f
+            canvas.drawText(label, (x - if (minute == 1440) 20f else 0f).coerceIn(0f, width - 32f), 28f, labelPaint)
+        }
+        val now = Calendar.getInstance().let {
+            it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE)
+        }
+        val markerX = padding + trackWidth * now / 1440f
+        val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            strokeWidth = 4f
+        }
+        canvas.drawLine(markerX, trackTop - 8f, markerX, trackBottom + 8f, markerPaint)
+        return bitmap
     }
 
     private fun invokeOptional(target: Any, methodName: String, value: Any) {

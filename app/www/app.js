@@ -5,7 +5,9 @@
     data: null,
     queue: localStorage.getItem("svitlo.queue") || "1.1",
     day: "today",
-    live: localStorage.getItem("svitlo.live") !== "false",
+    live: localStorage.getItem("svitlo.liveCapsuleEnabled") !== null
+      ? localStorage.getItem("svitlo.liveCapsuleEnabled") !== "false"
+      : localStorage.getItem("svitlo.live") !== "false",
     timer: null,
     toastTimer: null,
     nativeSignature: ""
@@ -202,7 +204,7 @@
     state.nativeSignature = signature;
     native.setSettings({
       queue: state.queue,
-      alwaysShowLiveStatus: state.live,
+      liveCapsuleEnabled: state.live,
       statusJson: statusPayload(),
       statusText: status,
       nextSwitchTimestampMs: timestamp
@@ -301,8 +303,22 @@
   $("liveStatusToggle").checked = state.live;
   $("liveStatusToggle").addEventListener("change", (event) => {
     state.live = event.target.checked;
-    localStorage.setItem("svitlo.live", String(state.live));
+    localStorage.setItem("svitlo.liveCapsuleEnabled", String(state.live));
     render();
+  });
+  $("liveCapsuleSettings").addEventListener("click", async () => {
+    const native = window.Capacitor?.Plugins?.SvitloNative;
+    if (!native?.openLiveCapsuleSettings) {
+      showToast("Системне налаштування доступне лише в Android-додатку");
+      return;
+    }
+    try {
+      await native.getLiveCapsuleStatus();
+      await native.openLiveCapsuleSettings();
+    } catch (error) {
+      console.warn("Opening Live Capsule settings failed", error);
+      showToast("Не вдалося відкрити налаштування телефону");
+    }
   });
 
   setupQueueSheet();
