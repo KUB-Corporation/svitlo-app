@@ -291,6 +291,59 @@ function writeStatus(payload) {
   fs.writeFileSync(OUTPUT_PATH, JSON.stringify(payload, null, 2) + '\n', 'utf8');
 }
 
+function findDayRecord(status, date) {
+  const candidates = [status?.today, status, status?.tomorrow];
+  if (Array.isArray(status?.days)) candidates.push(...status.days);
+  else if (status?.days && typeof status.days === 'object') {
+    for (const [key, value] of Object.entries(status.days)) {
+      candidates.push(value && !value.date && /^\d{4}-\d{2}-\d{2}$/.test(key) ? { ...value, date: key } : value);
+    }
+  }
+  if (status && typeof status === 'object') {
+    for (const [key, value] of Object.entries(status)) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+        candidates.push(value && !value.date ? { ...value, date: key } : value);
+      }
+    }
+  }
+  return candidates.find((candidate) => candidate && candidate.date === date) || null;
+}
+
+function normalizeOutages(outages) {
+  const ranges = (Array.isArray(outages) ? outages : []).map((outage) => ({
+    from: typeof outage?.fromMin === 'number' ? minutesToHHMM(outage.fromMin) : outage?.from || outage?.start,
+    to: typeof outage?.toMin === 'number' ? minutesToHHMM(outage.toMin) : outage?.to || outage?.end
+  }));
+  return buildTimelineFromOutages(ranges)
+    .filter((segment) => !segment.on)
+    .map(({ from, to }) => ({ from, to }));
+}
+
+function getQueueOutages(queue) {
+  if (Array.isArray(queue?.outages)) return normalizeOutages(queue.outages);
+  const timeline = Array.isArray(queue) ? queue : queue?.timeline;
+  const outages = Array.isArray(timeline)
+    ? timeline.filter((segment) => segment.on === false || segment.state === 'off' || segment.status === 'off')
+    : [];
+  return normalizeOutages(outages);
+}
+
+function addOutageHistory(queue, previousQueue) {
+  const outages = getQueueOutages(queue);
+  const previous = previousQueue ? getQueueOutages(previousQueue) : null;
+  let previousOutages;
+  if (previous && JSON.stringify(previous) !== JSON.stringify(outages)) {
+    previousOutages = previous;
+  } else if (Array.isArray(previousQueue?.previousOutages)) {
+    previousOutages = normalizeOutages(previousQueue.previousOutages);
+  }
+  return {
+    ...queue,
+    outages,
+    ...(previousOutages ? { previousOutages } : {})
+  };
+}
+
 function parseTimeRangesFromText(text) {
   const ranges = [];
   if (!text) return ranges;
@@ -698,10 +751,8 @@ async function fetchPage(url, timeoutMs = 20000) {
 }
 
 function buildFinalQueues(parsedRangesByQueue, prevStatus, nowParts, nowIso) {
-  const sameDay =
-    prevStatus &&
-    prevStatus.date === nowParts.dateStr &&
-    prevStatus.sourceStatus !== 'mock';
+  const previousDay = findDayRecord(prevStatus, nowParts.dateStr);
+  const sameDay = Boolean(previousDay && previousDay.sourceStatus !== 'mock' && prevStatus?.sourceStatus !== 'mock');
   const queues = {};
 
   for (const q of ALL_QUEUES) {
@@ -711,12 +762,12 @@ function buildFinalQueues(parsedRangesByQueue, prevStatus, nowParts, nowIso) {
     const evaluated = timeline.length
       ? evaluateTimelineAtMinute(timeline, nowParts.nowMinutes)
       : { isLightOn: null, currentPeriod: null, nextChangeAt: null };
-    const prevQueue = prevStatus && prevStatus.queues ? prevStatus.queues[q] : null;
+    const prevQueue = previousDay?.queues?.[q] || null;
     const shift = hasSchedule
       ? computeShiftState(timeline, prevQueue, nowParts.nowMinutes, sameDay, nowIso)
       : { shifted: false, previousEnd: null, previousStart: null, shiftDetectedAt: null };
 
-    queues[q] = {
+    const queueData = {
       isLightOn: evaluated.isLightOn,
       currentPeriod: evaluated.currentPeriod,
       nextChangeAt: evaluated.nextChangeAt,
@@ -726,6 +777,7 @@ function buildFinalQueues(parsedRangesByQueue, prevStatus, nowParts, nowIso) {
       shiftDetectedAt: shift.shiftDetectedAt,
       timeline
     };
+    queues[q] = hasSchedule ? addOutageHistory(queueData, prevQueue) : { ...queueData, outages: [] };
   }
 
   return queues;
@@ -787,7 +839,8 @@ function generateMockPayload() {
       shifted: isShifted,
       previousEnd: isShifted ? minutesToHHMM(demoPrevEndMin) : null,
       shiftDetectedAt: isShifted ? nowIso : null,
-      timeline
+      timeline,
+      outages: normalizeOutages(demoOutagesByQueue[q])
     };
   }
 
@@ -888,10 +941,14 @@ async function runLiveScrape() {
 
     if (Object.keys(tomorrowQueues).length > 0) {
       const tomorrowMap = {};
+      const previousTomorrow = findDayRecord(prevStatus, tomorrowDateStr);
       for (const q of ALL_QUEUES) {
-        tomorrowMap[q] = Object.prototype.hasOwnProperty.call(tomorrowQueues, q)
-          ? buildTimelineFromOutages(tomorrowQueues[q])
-          : [];
+        const hasSchedule = Object.prototype.hasOwnProperty.call(tomorrowQueues, q);
+        const timeline = hasSchedule ? buildTimelineFromOutages(tomorrowQueues[q]) : [];
+        const queueData = { timeline };
+        tomorrowMap[q] = hasSchedule
+          ? addOutageHistory(queueData, previousTomorrow?.queues?.[q])
+          : { ...queueData, outages: [] };
       }
       payload.tomorrow = {
         date: tomorrowDateStr,
@@ -904,18 +961,9 @@ async function runLiveScrape() {
   } catch (err) {
     console.warn('[scraper] Live scrape fallback triggered:', err.message);
 
-    const previousDays = [prevStatus?.today, prevStatus, prevStatus?.tomorrow];
-    if (Array.isArray(prevStatus?.days)) previousDays.push(...prevStatus.days);
-    else if (prevStatus?.days && typeof prevStatus.days === 'object') previousDays.push(...Object.values(prevStatus.days));
-    if (prevStatus && typeof prevStatus === 'object') {
-      for (const [key, value] of Object.entries(prevStatus)) {
-        if (/^\d{4}-\d{2}-\d{2}$/.test(key)) previousDays.push(value);
-      }
-    }
-    const findPreviousDay = (date) => previousDays.find((day) => day && day.date === date) || null;
     const canReusePreviousData = prevStatus && !['fallback_empty', 'mock'].includes(prevStatus.sourceStatus);
-    const previousToday = canReusePreviousData ? findPreviousDay(nowParts.dateStr) : null;
-    const previousTomorrow = canReusePreviousData ? findPreviousDay(tomorrowDateStr) : null;
+    const previousToday = canReusePreviousData ? findDayRecord(prevStatus, nowParts.dateStr) : null;
+    const previousTomorrow = canReusePreviousData ? findDayRecord(prevStatus, tomorrowDateStr) : null;
     const previousQueues = previousToday?.queues || {};
     const refreshedQueues = {};
     for (const q of ALL_QUEUES) {
@@ -931,7 +979,11 @@ async function runLiveScrape() {
         previousEnd: !Array.isArray(oldQueue) ? (oldQueue?.previousEnd || null) : null,
         ...(!Array.isArray(oldQueue) && oldQueue?.previousStart ? { previousStart: oldQueue.previousStart } : {}),
         shiftDetectedAt: !Array.isArray(oldQueue) ? (oldQueue?.shiftDetectedAt || null) : null,
-        timeline
+        timeline,
+        outages: getQueueOutages(oldQueue),
+        ...(Array.isArray(oldQueue?.previousOutages)
+          ? { previousOutages: normalizeOutages(oldQueue.previousOutages) }
+          : {})
       };
     }
     const hasCachedSchedule = Object.values(refreshedQueues).some((queue) => queue.timeline.length > 0);

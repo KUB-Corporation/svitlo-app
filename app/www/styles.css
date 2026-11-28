@@ -66,9 +66,12 @@ h2{margin:0;font:700 17px Manrope,sans-serif;letter-spacing:-.4px}
 .interval-list{display:grid;gap:8px}
 .interval-row{display:flex;align-items:center;justify-content:space-between;padding:13px 14px;border:1px solid var(--line);border-radius:15px;background:rgba(19,26,37,.62)}
 .interval-time{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.time-old{text-decoration:line-through;color:#6b7280;opacity:.75;margin-right:8px;white-space:nowrap}
+.time-new{color:var(--text);white-space:nowrap}
 .interval-state{display:flex;align-items:center;gap:7px;color:#9eaabc;font-size:11px}
 .interval-state i{width:7px;height:7px;border-radius:50%;background:#10b981}
 .interval-row.off .interval-state{color:#ff9b8e}.interval-row.off .interval-state i{background:#ef5545}
+.interval-row.cancelled .interval-state{color:#8792a4}.interval-row.cancelled .interval-state i{background:#6b7280}
 .empty-state{padding:17px;border:1px dashed rgba(255,255,255,.1);border-radius:15px;color:#8490a2;text-align:center;font-size:12px}
 .settings-card{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:23px;padding:15px;border:1px solid var(--line);border-radius:18px;background:var(--surface)}
 .settings-copy{display:flex;align-items:center;gap:11px;min-width:0}

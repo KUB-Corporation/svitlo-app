@@ -14,10 +14,11 @@
     hourCycle: "h23"
   });
   const queueNames = Array.from({ length: 6 }, (_, index) => [`${index + 1}.1`, `${index + 1}.2`]).flat();
+  const savedQueue = localStorage.getItem("selectedQueue") || localStorage.getItem("svitlo.queue") || "1.1";
   const state = {
     data: null,
     dayRecords: new Map(),
-    queue: localStorage.getItem("svitlo.queue") || "1.1",
+    queue: queueNames.includes(savedQueue) ? savedQueue : "1.1",
     day: "today",
     warn15MinEnabled: localStorage.getItem("svitlo.warn15MinEnabled") !== "false",
     timer: null,
@@ -36,6 +37,22 @@
     toast: $("toast"), queueDialog: $("queueDialog")
   };
   const queues = (data) => data && data.queues && typeof data.queues === "object" ? data.queues : {};
+  const queueHistoryPrefix = "svitlo.schedule.";
+
+  function queueHistoryKey(date, queue) {
+    return `${queueHistoryPrefix}${date}.${queue}`;
+  }
+
+  function clearExpiredQueueHistory() {
+    const today = kyivCalendarDates().kyivTodayStr;
+    for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+      const key = localStorage.key(index);
+      const match = key && key.startsWith(queueHistoryPrefix)
+        ? /^svitlo\.schedule\.(\d{4}-\d{2}-\d{2})\./.exec(key)
+        : null;
+      if (match && match[1] < today) localStorage.removeItem(key);
+    }
+  }
 
   function kyivDateTimeParts(date = new Date()) {
     const parts = {};
@@ -138,6 +155,7 @@
   function setScheduleData(data) {
     state.data = data;
     state.dayRecords = collectDayRecords(data);
+    clearExpiredQueueHistory();
   }
 
   function dayData(day = state.day) {
@@ -162,10 +180,48 @@
         state: item.state || (typeof item.on === "boolean" ? (item.on ? "on" : "off") : item.status)
       }))
       : legacy?.intervals || queueData?.intervals || [];
+    const normalized = normalizeIntervals(intervals);
+    const outages = normalizeOutages(
+      Array.isArray(queueData?.outages)
+        ? queueData.outages
+        : normalized.filter((item) => !item.on).map((item) => ({ from: formatTime(item.start), to: formatTime(item.end, true) }))
+    );
+    const hasSchedule = Boolean(source && sourceAvailable && normalized.length > 0);
+    let previousOutages = Array.isArray(queueData?.previousOutages)
+      ? normalizeOutages(queueData.previousOutages)
+      : null;
+    if (source && hasSchedule) {
+      const key = queueHistoryKey(targetDate, state.queue);
+      let saved = null;
+      try {
+        saved = JSON.parse(localStorage.getItem(key) || "null");
+      } catch (error) {
+        console.warn("Saved queue history is invalid", error);
+        localStorage.removeItem(key);
+      }
+      if (saved?.date === targetDate && Array.isArray(saved.outages)) {
+        const savedOutages = normalizeOutages(saved.outages);
+        if (previousOutages === null) {
+          previousOutages = JSON.stringify(savedOutages) !== JSON.stringify(outages)
+            ? savedOutages
+            : Array.isArray(saved.previousOutages) ? normalizeOutages(saved.previousOutages) : null;
+        }
+      }
+      const history = {
+        date: targetDate,
+        outages,
+        ...(previousOutages ? { previousOutages } : {})
+      };
+      if (localStorage.getItem(key) !== JSON.stringify(history)) {
+        localStorage.setItem(key, JSON.stringify(history));
+      }
+    }
     return {
       date: targetDate,
-      published: Boolean(source && sourceAvailable && intervals.length > 0),
-      intervals
+      published: hasSchedule,
+      intervals,
+      outages,
+      previousOutages: previousOutages || []
     };
   }
 
@@ -195,6 +251,18 @@
       }
       return merged;
     }, []);
+  }
+
+  function normalizeOutages(outages) {
+    const intervals = Array.isArray(outages) ? outages : [];
+    return normalizeIntervals(intervals.map((item) => ({
+      start: item.from || item.start,
+      end: item.to || item.end,
+      state: "off"
+    }))).filter((item) => !item.on).map((item) => ({
+      from: formatTime(item.start),
+      to: formatTime(item.end, true)
+    }));
   }
 
   function formatTime(minute, isEnd = false) {
@@ -350,7 +418,7 @@
       ? `Оновлено ${formatKyivTime(new Date(state.data.updatedAt))}`
       : "Графік не оновлено";
     renderTimeline(segments, now, isViewingToday);
-    renderIntervals(segments);
+    renderIntervals(segments, schedule);
     updateNative();
   }
 
@@ -368,6 +436,7 @@
       lastKyivTodayStr = kyivTodayStr;
       state.day = "today";
       if (state.data) state.dayRecords = collectDayRecords(state.data);
+      clearExpiredQueueHistory();
       state.nativeSignature = "";
       render();
       fetchSchedule({ silent: true });
@@ -400,9 +469,54 @@
     }
   }
 
-  function renderIntervals(segments) {
+  function compareOutages(previous, current) {
+    const changed = new Map();
+    const cancelled = [];
+    const usedCurrent = new Set();
+    const minuteRange = (outage) => ({
+      start: toMinute(outage.from),
+      end: toMinute(outage.to, true)
+    });
+    const oldOutages = normalizeOutages(previous).map(minuteRange);
+    const newOutages = normalizeOutages(current).map(minuteRange);
+
+    oldOutages.forEach((oldOutage, oldIndex) => {
+      const exactIndex = newOutages.findIndex((outage, index) =>
+        !usedCurrent.has(index) && outage.start === oldOutage.start && outage.end === oldOutage.end
+      );
+      if (exactIndex >= 0) {
+        usedCurrent.add(exactIndex);
+        return;
+      }
+
+      let candidateIndex = -1;
+      let candidateScore = Infinity;
+      newOutages.forEach((outage, index) => {
+        if (usedCurrent.has(index)) return;
+        const overlap = Math.max(0, Math.min(oldOutage.end, outage.end) - Math.max(oldOutage.start, outage.start));
+        const startDelta = Math.abs(oldOutage.start - outage.start);
+        const endDelta = Math.abs(oldOutage.end - outage.end);
+        if (!overlap && (startDelta > 120 || endDelta > 120)) return;
+        const score = startDelta + endDelta - overlap * 2;
+        if (score < candidateScore) {
+          candidateIndex = index;
+          candidateScore = score;
+        }
+      });
+      if (candidateIndex >= 0) {
+        usedCurrent.add(candidateIndex);
+        changed.set(candidateIndex, previous[oldIndex]);
+      } else {
+        cancelled.push(previous[oldIndex]);
+      }
+    });
+    return { changed, cancelled };
+  }
+
+  function renderIntervals(segments, schedule) {
     elements.intervals.replaceChildren();
-    elements.intervalCount.textContent = `${segments.length} інтервал${segments.length === 1 ? "" : "и"}`;
+    const outageChanges = compareOutages(schedule.previousOutages, schedule.outages);
+    elements.intervalCount.textContent = `${segments.length + outageChanges.cancelled.length} інтервал${segments.length + outageChanges.cancelled.length === 1 ? "" : "и"}`;
     if (!segments.length) {
       const empty = document.createElement("div");
       empty.className = "empty-state";
@@ -410,10 +524,23 @@
       elements.intervals.append(empty);
       return;
     }
+    let outageIndex = 0;
     for (const segment of segments) {
       const row = document.createElement("div");
       row.className = `interval-row ${segment.on ? "on" : "off"}`;
-      row.innerHTML = `<span class="interval-time">${formatTime(segment.start)} — ${formatTime(segment.end, true)}</span><span class="interval-state"><i></i>${segment.on ? "Світло є" : "Світла немає"}</span>`;
+      const intervalTime = `${formatTime(segment.start)} — ${formatTime(segment.end, true)}`;
+      const previous = segment.on ? null : outageChanges.changed.get(outageIndex);
+      const timeContent = previous
+        ? `<del class="time-old">${previous.from} — ${previous.to}</del><span class="time-new">${intervalTime}</span>`
+        : intervalTime;
+      row.innerHTML = `<span class="interval-time">${timeContent}</span><span class="interval-state"><i></i>${segment.on ? "Світло є" : "Світла немає"}</span>`;
+      elements.intervals.append(row);
+      if (!segment.on) outageIndex += 1;
+    }
+    for (const outage of outageChanges.cancelled) {
+      const row = document.createElement("div");
+      row.className = "interval-row off cancelled";
+      row.innerHTML = `<span class="interval-time"><del class="time-old">${outage.from} — ${outage.to}</del></span><span class="interval-state"><i></i>Вимкнення скасовано</span>`;
       elements.intervals.append(row);
     }
   }
@@ -485,19 +612,26 @@
 
   function setupQueueSheet() {
     const grid = $("queueGrid");
-    for (const queue of queueNames) {
-      const button = document.createElement("button");
-      button.className = `queue-option${queue === state.queue ? " selected" : ""}`;
-      button.textContent = queue;
-      button.addEventListener("click", () => {
-        state.queue = queue;
-        localStorage.setItem("svitlo.queue", queue);
-        $("queueValue").textContent = queue;
-        elements.queueDialog.close();
-        render();
-      });
-      grid.append(button);
+    function renderQueueOptions() {
+      grid.replaceChildren();
+      for (const queue of queueNames) {
+        const button = document.createElement("button");
+        button.className = `queue-option${queue === state.queue ? " selected" : ""}`;
+        button.textContent = queue;
+        button.setAttribute("aria-pressed", String(queue === state.queue));
+        button.addEventListener("click", () => {
+          state.queue = queue;
+          localStorage.setItem("svitlo.queue", queue);
+          localStorage.setItem("selectedQueue", queue);
+          $("queueValue").textContent = queue;
+          renderQueueOptions();
+          elements.queueDialog.close();
+          render();
+        });
+        grid.append(button);
+      }
     }
+    renderQueueOptions();
     $("queueButton").addEventListener("click", () => elements.queueDialog.showModal());
     $("closeQueue").addEventListener("click", () => elements.queueDialog.close());
   }
@@ -552,6 +686,7 @@
     console.warn("Saved schedule is invalid", error);
     localStorage.removeItem(config.storageKey);
   }
+  clearExpiredQueueHistory();
   render();
   state.timer = setInterval(clockTick, 1000);
   fetchSchedule();
