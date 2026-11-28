@@ -140,9 +140,9 @@ object SvitloNotificationHelper {
         val countdown = formatRemainingCountdown(status)
         val shiftNote = buildShiftNote(status)
         val activeQueue = status?.queue ?: selectedQueue
-        val title = if (status == null) "⚡ Світло • $selectedQueue" else "⚡ Світло • ${status.queue}"
+        val title = if (status == null) "Немає графіка на сьогодні" else "⚡ Світло • ${status.queue}"
         val fallbackBody = if (status == null) {
-            "Відкрийте додаток або перевірте інтернет для завантаження графіку"
+            "Черга $selectedQueue • графік ще не опубліковано"
         } else {
             val currentState = if (status.isLightOn) "Світло є" else "Світла немає"
             "$currentState • $countdown • ${shiftNote ?: "Період ${status.currentFrom}–${status.currentTo}"}"
@@ -155,16 +155,20 @@ object SvitloNotificationHelper {
         )
         val collapsedViews = RemoteViews(context.packageName, R.layout.notification_svitlo_collapsed).apply {
             setTextViewText(R.id.notif_collapsed_title, title)
-            setTextViewText(R.id.notif_collapsed_countdown, countdown)
+            setTextViewText(
+                R.id.notif_collapsed_countdown,
+                if (status == null) "Немає графіка на сьогодні" else countdown
+            )
             setViewVisibility(R.id.notif_collapsed_shift, if (shiftNote != null) View.VISIBLE else View.GONE)
             setImageViewBitmap(R.id.notif_collapsed_timeline, compactBitmap)
+            setViewVisibility(R.id.notif_collapsed_timeline, if (status == null) View.GONE else View.VISIBLE)
         }
         val expandedViews = RemoteViews(context.packageName, R.layout.notification_svitlo_expanded).apply {
             setTextViewText(R.id.notif_expanded_title, title)
             setTextViewText(R.id.notif_expanded_queue, "Черга $activeQueue")
             setTextViewText(
                 R.id.notif_expanded_countdown,
-                if (status == null) "Оновіть розклад у додатку" else "$countdown • Період ${status.currentFrom}–${status.currentTo}"
+                if (status == null) "Немає графіка на сьогодні" else "$countdown • Період ${status.currentFrom}–${status.currentTo}"
             )
             if (shiftNote == null) {
                 setViewVisibility(R.id.notif_expanded_shift, View.GONE)
@@ -173,6 +177,7 @@ object SvitloNotificationHelper {
                 setTextViewText(R.id.notif_expanded_shift, shiftNote)
             }
             setImageViewBitmap(R.id.notif_expanded_timeline, expandedBitmap)
+            setViewVisibility(R.id.notif_expanded_timeline, if (status == null) View.GONE else View.VISIBLE)
         }
         return NotificationCompat.Builder(context, CHANNEL_LIVE)
             .setSmallIcon(R.drawable.ic_stat_svitlo)
@@ -266,7 +271,7 @@ object SvitloNotificationHelper {
         }
         if (schedule == null) {
             SvitloPrefs.prefs(context).edit()
-                .putString(SvitloPrefs.KEY_STATUS_TEXT, "Немає даних")
+                .putString(SvitloPrefs.KEY_STATUS_TEXT, "Немає графіка на сьогодні")
                 .putLong(SvitloPrefs.KEY_NEXT_SWITCH, 0L)
                 .apply()
             return

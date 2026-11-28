@@ -16,6 +16,7 @@
   const queueNames = Array.from({ length: 6 }, (_, index) => [`${index + 1}.1`, `${index + 1}.2`]).flat();
   const state = {
     data: null,
+    dayRecords: new Map(),
     queue: localStorage.getItem("svitlo.queue") || "1.1",
     day: "today",
     warn15MinEnabled: localStorage.getItem("svitlo.warn15MinEnabled") !== "false",
@@ -30,6 +31,8 @@
     progressTrack: document.querySelector(".progress-track"), progressLegend: document.querySelector(".progress-legend"),
     updated: $("updatedLabel"), balance: $("balance"), date: $("scheduleDate"), timeline: $("timeline"),
     intervals: $("intervalList"), intervalCount: $("intervalCount"), tomorrowDot: $("tomorrowDot"),
+    scheduleEmpty: $("scheduleEmpty"), scheduleEmptyText: $("scheduleEmptyText"),
+    timelineCard: $("timelineCard"), intervalsSection: $("intervalsSection"),
     toast: $("toast"), queueDialog: $("queueDialog")
   };
   const queues = (data) => data && data.queues && typeof data.queues === "object" ? data.queues : {};
@@ -83,19 +86,73 @@
   }
 
   function getDay(date) {
-    return addKyivDays(kyivDateTimeParts().dateStr, date === "tomorrow" ? 1 : 0);
+    const dates = kyivCalendarDates();
+    return date === "tomorrow" ? dates.kyivTomorrowStr : dates.kyivTodayStr;
+  }
+
+  function kyivCalendarDates() {
+    const kyivTodayStr = kyivDateTimeParts().dateStr;
+    return {
+      kyivTodayStr,
+      kyivTomorrowStr: addKyivDays(kyivTodayStr, 1)
+    };
+  }
+
+  function isCalendarDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || "")) return false;
+    const [year, month, day] = value.split("-").map(Number);
+    return kyivDateTimeParts(new Date(Date.UTC(year, month - 1, day, 12))).dateStr === value;
+  }
+
+  function collectDayRecords(data) {
+    const candidates = [];
+    const add = (value, dateKey = null) => {
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        candidates.push(!value.date && dateKey ? { ...value, date: dateKey } : value);
+      }
+    };
+    add(data);
+    add(data?.today);
+    add(data?.tomorrow);
+    if (Array.isArray(data?.days)) {
+      data.days.forEach(add);
+    } else if (data?.days && typeof data.days === "object") {
+      for (const [dateKey, value] of Object.entries(data.days)) add(value, dateKey);
+    }
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      for (const [key, value] of Object.entries(data)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(key)) add(value, key);
+      }
+    }
+
+    const { kyivTodayStr } = kyivCalendarDates();
+    const byDate = new Map();
+    for (const candidate of candidates) {
+      if (isCalendarDate(candidate.date) && candidate.date >= kyivTodayStr) {
+        byDate.set(candidate.date, candidate);
+      }
+    }
+    return byDate;
+  }
+
+  function setScheduleData(data) {
+    state.data = data;
+    state.dayRecords = collectDayRecords(data);
   }
 
   function dayData(day = state.day) {
     const targetDate = getDay(day);
-    const candidates = day === "today"
-      ? [state.data?.today, state.data, state.data?.tomorrow]
-      : [state.data?.tomorrow, state.data?.today, state.data];
-    const source = candidates.find((candidate) => candidate && candidate.date === targetDate) ||
-      (day === "today" && state.data && !state.data.date && !state.data.today ? state.data : null);
+    const { kyivTodayStr } = kyivCalendarDates();
+    for (const date of state.dayRecords.keys()) {
+      if (date < kyivTodayStr) state.dayRecords.delete(date);
+    }
+    const source = state.dayRecords.get(targetDate);
     const queueData = source ? queues(source)[state.queue] : null;
-    const raw = Array.isArray(queueData) ? queueData : queueData?.timeline;
-    const legacy = queueData?.[day] || queueData?.[day === "today" ? "today" : "tomorrow"];
+    let raw = Array.isArray(queueData) ? queueData : queueData?.timeline;
+    const legacy = queueData?.[day];
+    if (!Array.isArray(raw) || raw.length === 0) {
+      raw = Array.isArray(legacy) ? legacy : legacy?.intervals || queueData?.intervals;
+    }
     const sourceStatus = source?.sourceStatus || state.data?.sourceStatus;
     const sourceAvailable = !["fallback_empty", "mock"].includes(sourceStatus);
     const intervals = Array.isArray(raw)
@@ -106,8 +163,8 @@
       }))
       : legacy?.intervals || queueData?.intervals || [];
     return {
-      date: source?.date || legacy?.date || targetDate,
-      published: Boolean(source && sourceAvailable && (Array.isArray(raw) || Boolean(legacy?.published))),
+      date: targetDate,
+      published: Boolean(source && sourceAvailable && intervals.length > 0),
       intervals
     };
   }
@@ -210,27 +267,41 @@
   }
 
   function render() {
+    updateDayTabs();
     const schedule = dayData();
     const segments = normalizeIntervals(schedule.intervals);
     const todaySchedule = dayData("today");
     const todaySegments = normalizeIntervals(todaySchedule.intervals);
     const tomorrowSchedule = dayData("tomorrow");
+    const hasSchedule = schedule.published && segments.length > 0;
+    const hasTodaySchedule = todaySchedule.published && todaySegments.length > 0;
+    const hasTomorrowSchedule = tomorrowSchedule.published && normalizeIntervals(tomorrowSchedule.intervals).length > 0;
     const now = currentMinute();
     const nowTimestamp = Date.now();
     const isViewingToday = state.day === "today";
     const active = todaySegments.find((item) => now >= item.start && now < item.end);
     const next = todaySegments.find((item) => item.start > now);
-    const known = Boolean(todaySchedule.published && todaySegments.length);
     const onMinutes = segments.filter((item) => item.on).reduce((sum, item) => sum + item.end - item.start, 0);
     const offMinutes = segments.filter((item) => !item.on).reduce((sum, item) => sum + item.end - item.start, 0);
     const currentIsOn = active ? active.on : next ? !next.on : null;
-    const statusText = !known ? "Немає даних" : currentIsOn === null ? "Немає даних" : currentIsOn ? "Світло є" : "Світла немає";
-    const off = known && currentIsOn === false;
-    elements.hero.className = `hero-card ${known ? off ? "state-off" : "state-on" : "state-unknown"}`;
+    const statusText = !hasTodaySchedule
+      ? "Немає графіка"
+      : currentIsOn === null ? "Немає даних" : currentIsOn ? "Світло є" : "Світла немає";
+    const off = hasTodaySchedule && currentIsOn === false;
+    elements.hero.className = `hero-card ${hasTodaySchedule ? off ? "state-off" : "state-on" : "state-unknown"}`;
     elements.status.innerHTML = `<i></i><span>${statusText}</span>`;
-    elements.heroCaption.textContent = "Наступне вимкнення";
-    const target = nextOutage();
-    if (target) {
+    const target = hasTodaySchedule ? nextOutage() : null;
+    if (!hasTodaySchedule) {
+      elements.heroCaption.textContent = "Статус черги";
+      elements.nextEvent.textContent = "Немає графіка на сьогодні";
+      elements.countdown.hidden = true;
+      elements.progressTrack.hidden = true;
+      elements.progressLegend.hidden = true;
+      elements.progress.style.width = "0%";
+      elements.periodStart.textContent = "—";
+      elements.periodEnd.textContent = "—";
+    } else if (target) {
+      elements.heroCaption.textContent = "Наступне вимкнення";
       elements.countdown.hidden = false;
       elements.progressTrack.hidden = false;
       elements.progressLegend.hidden = false;
@@ -243,7 +314,8 @@
       const periodStart = kyivDateTimeParts(new Date(target.periodStart));
       elements.periodStart.textContent = formatTime(periodStart.totalMinutes);
       elements.periodEnd.textContent = formatTime(target.minute);
-    } else if (todaySchedule.published && tomorrowSchedule.published) {
+    } else if (hasTodaySchedule && hasTomorrowSchedule) {
+      elements.heroCaption.textContent = "Наступне вимкнення";
       elements.nextEvent.textContent = "Вимкнень не заплановано";
       elements.countdown.hidden = true;
       elements.progressTrack.hidden = true;
@@ -251,17 +323,10 @@
       elements.progress.style.width = "0%";
       elements.periodStart.textContent = "—";
       elements.periodEnd.textContent = "—";
-    } else if (!known) {
-      elements.nextEvent.textContent = "Графік ще не опубліковано";
-      elements.countdown.textContent = "--:--:--";
-      elements.countdown.hidden = false;
-      elements.progressTrack.hidden = false;
-      elements.progressLegend.hidden = false;
-      elements.progress.style.width = "0%";
-      elements.periodStart.textContent = "—";
-      elements.periodEnd.textContent = "—";
     } else {
+      elements.heroCaption.textContent = "Наступне вимкнення";
       elements.nextEvent.textContent = "Графік на завтра ще не опубліковано";
+      elements.countdown.textContent = "--:--:--";
       elements.countdown.hidden = true;
       elements.progressTrack.hidden = true;
       elements.progressLegend.hidden = true;
@@ -271,17 +336,44 @@
     }
 
     const knownTotal = onMinutes + offMinutes;
-    elements.balance.innerHTML = knownTotal
+    elements.balance.hidden = !hasSchedule;
+    elements.balance.innerHTML = hasSchedule && knownTotal
       ? `Зі світлом: ${formatDuration(onMinutes)} <span>•</span> Без світла: ${formatDuration(offMinutes)}`
       : "Зі світлом: — <span>•</span> Без світла: —";
-    elements.date.textContent = schedule.date || (state.day === "today" ? "сьогодні" : "завтра");
-    elements.tomorrowDot.hidden = !tomorrowSchedule.published;
+    elements.scheduleEmpty.hidden = hasSchedule;
+    elements.scheduleEmptyText.textContent = state.day === "today" ? "Немає графіка" : "Немає графіка на завтра";
+    elements.timelineCard.hidden = !hasSchedule;
+    elements.intervalsSection.hidden = !hasSchedule;
+    elements.date.textContent = schedule.date;
+    elements.tomorrowDot.hidden = !hasTomorrowSchedule;
     elements.updated.textContent = state.data?.updatedAt
       ? `Оновлено ${formatKyivTime(new Date(state.data.updatedAt))}`
       : "Графік не оновлено";
     renderTimeline(segments, now, isViewingToday);
     renderIntervals(segments);
     updateNative();
+  }
+
+  function updateDayTabs() {
+    $("todayTab").classList.toggle("active", state.day === "today");
+    $("tomorrowTab").classList.toggle("active", state.day === "tomorrow");
+    $("todayTab").setAttribute("aria-selected", String(state.day === "today"));
+    $("tomorrowTab").setAttribute("aria-selected", String(state.day === "tomorrow"));
+  }
+
+  let lastKyivTodayStr = kyivCalendarDates().kyivTodayStr;
+  function clockTick() {
+    const { kyivTodayStr } = kyivCalendarDates();
+    if (kyivTodayStr !== lastKyivTodayStr) {
+      lastKyivTodayStr = kyivTodayStr;
+      state.day = "today";
+      if (state.data) state.dayRecords = collectDayRecords(state.data);
+      state.nativeSignature = "";
+      render();
+      fetchSchedule({ silent: true });
+      return;
+    }
+    render();
   }
 
   function countdown(total) {
@@ -339,7 +431,9 @@
     const active = segments.find((item) => now >= item.start && now < item.end);
     const next = active || segments.find((item) => item.start > now);
     const usable = schedule.published && segments.length > 0;
-    const status = !usable ? "Немає даних" : active ? (active.on ? "Світло є" : "Світла немає") : next ? (next.on ? "Світла немає" : "Світло є") : "Немає даних";
+    const status = !usable
+      ? "Немає графіка на сьогодні"
+      : active ? (active.on ? "Світло є" : "Світла немає") : next ? (next.on ? "Світла немає" : "Світло є") : "Немає даних";
     const boundary = active ? active.end : next?.start;
     const nextOutageTimestamp = nextOutage()?.timestamp || 0;
     const timestamp = boundary == null ? 0 : kyivDateTimeToTimestamp(schedule.date, boundary);
@@ -364,7 +458,7 @@
     state.toastTimer = setTimeout(() => elements.toast.classList.remove("show"), 2300);
   }
 
-  async function fetchSchedule() {
+  async function fetchSchedule({ silent = false } = {}) {
     $("refreshButton").disabled = true;
     let lastError;
     for (const url of config.statusUrls) {
@@ -372,11 +466,11 @@
         const response = await fetch(`${url}?t=${Date.now()}`, { cache: "no-store" });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
-        if (!data || !data.queues) throw new Error("Invalid schedule format");
-        state.data = data;
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid schedule format");
+        setScheduleData(data);
         localStorage.setItem(config.storageKey, JSON.stringify(data));
         render();
-        showToast("Графік оновлено");
+        if (!silent) showToast("Графік оновлено");
         $("refreshButton").disabled = false;
         return data;
       } catch (error) {
@@ -385,7 +479,7 @@
     }
     $("refreshButton").disabled = false;
     if (lastError) console.warn("Schedule refresh failed", lastError);
-    showToast(state.data ? "Показано збережений графік" : "Не вдалося завантажити графік");
+    if (!silent) showToast(state.data ? "Показано збережений графік" : "Не вдалося завантажити графік");
     return null;
   }
 
@@ -438,13 +532,9 @@
   $("tomorrowTab").addEventListener("click", () => setDay("tomorrow"));
   function setDay(day) {
     state.day = day;
-    $("todayTab").classList.toggle("active", day === "today");
-    $("tomorrowTab").classList.toggle("active", day === "tomorrow");
-    $("todayTab").setAttribute("aria-selected", String(day === "today"));
-    $("tomorrowTab").setAttribute("aria-selected", String(day === "tomorrow"));
     render();
   }
-  $("refreshButton").addEventListener("click", fetchSchedule);
+  $("refreshButton").addEventListener("click", () => fetchSchedule());
   $("shareButton").addEventListener("click", shareSchedule);
   $("warn15MinToggle").checked = state.warn15MinEnabled;
   $("warn15MinToggle").addEventListener("change", (event) => {
@@ -457,13 +547,13 @@
   $("queueValue").textContent = state.queue;
   try {
     const cached = JSON.parse(localStorage.getItem(config.storageKey) || "null");
-    if (cached?.queues) state.data = cached;
+    if (cached && typeof cached === "object" && !Array.isArray(cached)) setScheduleData(cached);
   } catch (error) {
     console.warn("Saved schedule is invalid", error);
     localStorage.removeItem(config.storageKey);
   }
   render();
-  state.timer = setInterval(render, 1000);
+  state.timer = setInterval(clockTick, 1000);
   fetchSchedule();
   setInterval(fetchSchedule, config.refreshIntervalMs);
 })();

@@ -335,6 +335,8 @@ function resolveCandidateDateStr(day, month, explicitYear, todayParts) {
   } else if (year < 100) {
     year += 2000;
   }
+  const date = new Date(Date.UTC(year, month - 1, day, 12));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
   return `${year}-${pad2(month)}-${pad2(day)}`;
 }
 
@@ -658,10 +660,7 @@ function extractQueuesFromHtml(html, todayParts, tomorrowDateStr) {
     allSections.push(...parsedSections);
   }
 
-  const hasAnyExplicitDate = allSections.some((s) => s.dateCtx !== null);
-  const todaySections = allSections.filter((s) =>
-    s.dateCtx === 'today' || (!hasAnyExplicitDate && s.dateCtx === null)
-  );
+  const todaySections = allSections.filter((s) => s.dateCtx === 'today');
   const tomorrowSections = allSections.filter((s) => s.dateCtx === 'tomorrow');
 
   const todayQueues = assembleDayQueues(todaySections);
@@ -706,11 +705,16 @@ function buildFinalQueues(parsedRangesByQueue, prevStatus, nowParts, nowIso) {
   const queues = {};
 
   for (const q of ALL_QUEUES) {
+    const hasSchedule = Object.prototype.hasOwnProperty.call(parsedRangesByQueue, q);
     const ranges = parsedRangesByQueue[q] || [];
-    const timeline = buildTimelineFromOutages(ranges);
-    const evaluated = evaluateTimelineAtMinute(timeline, nowParts.nowMinutes);
+    const timeline = hasSchedule ? buildTimelineFromOutages(ranges) : [];
+    const evaluated = timeline.length
+      ? evaluateTimelineAtMinute(timeline, nowParts.nowMinutes)
+      : { isLightOn: null, currentPeriod: null, nextChangeAt: null };
     const prevQueue = prevStatus && prevStatus.queues ? prevStatus.queues[q] : null;
-    const shift = computeShiftState(timeline, prevQueue, nowParts.nowMinutes, sameDay, nowIso);
+    const shift = hasSchedule
+      ? computeShiftState(timeline, prevQueue, nowParts.nowMinutes, sameDay, nowIso)
+      : { shifted: false, previousEnd: null, previousStart: null, shiftDetectedAt: null };
 
     queues[q] = {
       isLightOn: evaluated.isLightOn,
@@ -794,7 +798,8 @@ function generateMockPayload() {
     source: PRIMARY_URL,
     sourceStatus: 'mock',
     region: 'Хмельницька область',
-    queues
+    queues,
+    tomorrow: null
   };
 }
 
@@ -862,10 +867,13 @@ async function runLiveScrape() {
     const parsedCount = Object.keys(todayQueues).length;
     console.log(`[scraper] Parsed today subqueues: ${parsedCount}/12, tomorrow: ${Object.keys(tomorrowQueues).length}/12`);
 
-    if (parsedCount === 0 && !explicitNoOutages) {
+    if (parsedCount === 0 && Object.keys(tomorrowQueues).length === 0 && !explicitNoOutages) {
       throw new Error('Parsed 0 subqueues and no explicit no-outages banner found (possible image-only update or layout change)');
     }
 
+    if (parsedCount === 0 && explicitNoOutages) {
+      for (const q of ALL_QUEUES) todayQueues[q] = [];
+    }
     const queues = buildFinalQueues(todayQueues, prevStatus, nowParts, nowIso);
     const payload = {
       updatedAt: nowIso,
@@ -874,13 +882,16 @@ async function runLiveScrape() {
       source: PRIMARY_URL,
       sourceStatus: explicitNoOutages && parsedCount === 0 ? 'no_outages' : 'live',
       region: 'Хмельницька область',
-      queues
+      queues,
+      tomorrow: null
     };
 
     if (Object.keys(tomorrowQueues).length > 0) {
       const tomorrowMap = {};
       for (const q of ALL_QUEUES) {
-        tomorrowMap[q] = buildTimelineFromOutages(tomorrowQueues[q] || []);
+        tomorrowMap[q] = Object.prototype.hasOwnProperty.call(tomorrowQueues, q)
+          ? buildTimelineFromOutages(tomorrowQueues[q])
+          : [];
       }
       payload.tomorrow = {
         date: tomorrowDateStr,
@@ -893,57 +904,50 @@ async function runLiveScrape() {
   } catch (err) {
     console.warn('[scraper] Live scrape fallback triggered:', err.message);
 
-    // Keep existing timelines if we already have valid data for today (or promoted tomorrow); only refresh live flags
-    if (prevStatus && prevStatus.queues && prevStatus.sourceStatus !== 'fallback_empty') {
-      const sameDay = prevStatus.date === nowParts.dateStr;
-      const promotedTomorrow = !sameDay && prevStatus.tomorrow && prevStatus.tomorrow.date === nowParts.dateStr
-        ? prevStatus.tomorrow.queues
-        : null;
-      const refreshedQueues = {};
-      for (const q of ALL_QUEUES) {
-        const oldQ = prevStatus.queues[q];
-        const timeline = promotedTomorrow && Array.isArray(promotedTomorrow[q]) && promotedTomorrow[q].length > 0
-          ? promotedTomorrow[q]
-          : (sameDay && oldQ && Array.isArray(oldQ.timeline) && oldQ.timeline.length > 0
-            ? oldQ.timeline
-            : [{ from: '00:00', to: '24:00', on: true }]);
-        const evaluated = evaluateTimelineAtMinute(timeline, nowParts.nowMinutes);
-        refreshedQueues[q] = {
-          isLightOn: evaluated.isLightOn,
-          currentPeriod: evaluated.currentPeriod,
-          nextChangeAt: evaluated.nextChangeAt,
-          shifted: sameDay ? Boolean(oldQ?.shifted) : false,
-          previousEnd: sameDay ? (oldQ?.previousEnd || null) : null,
-          ...(sameDay && oldQ?.previousStart ? { previousStart: oldQ.previousStart } : {}),
-          shiftDetectedAt: sameDay ? (oldQ?.shiftDetectedAt || null) : null,
-          timeline
-        };
+    const previousDays = [prevStatus?.today, prevStatus, prevStatus?.tomorrow];
+    if (Array.isArray(prevStatus?.days)) previousDays.push(...prevStatus.days);
+    else if (prevStatus?.days && typeof prevStatus.days === 'object') previousDays.push(...Object.values(prevStatus.days));
+    if (prevStatus && typeof prevStatus === 'object') {
+      for (const [key, value] of Object.entries(prevStatus)) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(key)) previousDays.push(value);
       }
-      const fallbackPayload = {
-        ...prevStatus,
-        updatedAt: nowIso,
-        date: nowParts.dateStr,
-        sourceStatus: prevStatus.sourceStatus === 'mock' ? 'mock' : 'cached_fallback',
-        lastError: err.message,
-        queues: refreshedQueues
-      };
-      writeStatus(fallbackPayload);
-      console.log('[scraper] Preserved existing schedule with refreshed Kyiv time evaluation.');
-      return;
     }
-
-    // First-run safe baseline if no status.json exists at all
-    const baselineQueues = buildFinalQueues({}, null, nowParts, nowIso);
-    writeStatus({
+    const findPreviousDay = (date) => previousDays.find((day) => day && day.date === date) || null;
+    const canReusePreviousData = prevStatus && !['fallback_empty', 'mock'].includes(prevStatus.sourceStatus);
+    const previousToday = canReusePreviousData ? findPreviousDay(nowParts.dateStr) : null;
+    const previousTomorrow = canReusePreviousData ? findPreviousDay(tomorrowDateStr) : null;
+    const previousQueues = previousToday?.queues || {};
+    const refreshedQueues = {};
+    for (const q of ALL_QUEUES) {
+      const oldQueue = previousQueues[q];
+      const oldTimeline = Array.isArray(oldQueue) ? oldQueue : oldQueue?.timeline;
+      const timeline = Array.isArray(oldTimeline) ? oldTimeline : [];
+      const evaluated = timeline.length ? evaluateTimelineAtMinute(timeline, nowParts.nowMinutes) : null;
+      refreshedQueues[q] = {
+        isLightOn: evaluated?.isLightOn ?? null,
+        currentPeriod: evaluated?.currentPeriod ?? null,
+        nextChangeAt: evaluated?.nextChangeAt ?? null,
+        shifted: Boolean(!Array.isArray(oldQueue) && oldQueue?.shifted),
+        previousEnd: !Array.isArray(oldQueue) ? (oldQueue?.previousEnd || null) : null,
+        ...(!Array.isArray(oldQueue) && oldQueue?.previousStart ? { previousStart: oldQueue.previousStart } : {}),
+        shiftDetectedAt: !Array.isArray(oldQueue) ? (oldQueue?.shiftDetectedAt || null) : null,
+        timeline
+      };
+    }
+    const hasCachedSchedule = Object.values(refreshedQueues).some((queue) => queue.timeline.length > 0);
+    const fallbackPayload = {
       updatedAt: nowIso,
       date: nowParts.dateStr,
       timezone: TIMEZONE,
       source: PRIMARY_URL,
-      sourceStatus: 'fallback_empty',
+      sourceStatus: hasCachedSchedule || previousTomorrow ? 'cached_fallback' : 'fallback_empty',
       lastError: err.message,
       region: 'Хмельницька область',
-      queues: baselineQueues
-    });
+      queues: refreshedQueues,
+      tomorrow: previousTomorrow
+    };
+    writeStatus(fallbackPayload);
+    console.log('[scraper] Preserved only schedules matching Kyiv calendar dates.');
   }
 }
 

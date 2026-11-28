@@ -32,10 +32,10 @@ class SvitloWidgetProvider : AppWidgetProvider() {
         } catch (_: org.json.JSONException) {
             null
         }
-        val state = schedule?.let { if (it.isLightOn) "Світло є" else "Світла немає" } ?: "Немає даних"
+        val state = schedule?.let { if (it.isLightOn) "Світло є" else "Світла немає" } ?: "Немає графіка на сьогодні"
         val next = schedule?.let {
             "${if (it.isLightOn) "Вимкнуть" else "Увімкнуть"} о ${it.nextChangeAt}"
-        } ?: "Графік не опубліковано"
+        } ?: "Немає графіка на сьогодні"
         views.setTextViewText(R.id.widget_queue, "Черга $queue")
         views.setTextViewText(R.id.widget_status, state)
         views.setTextViewText(R.id.widget_next, next)

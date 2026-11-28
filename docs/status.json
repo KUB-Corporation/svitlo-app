@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-29T00:17:51.668+02:00",
+  "updatedAt": "2026-11-29T00:32:59.773+02:00",
   "date": "2026-11-29",
   "timezone": "Europe/Kyiv",
   "source": "https://hoe.com.ua/page/pogodinni-vidkljuchennja",
@@ -487,5 +487,6 @@
         }
       ]
     }
-  }
+  },
+  "tomorrow": null
 }

@@ -44,7 +44,12 @@
       <div class="balance" id="balance">Зі світлом: — <span>•</span> Без світла: —</div>
     </section>
 
-    <section class="timeline-card">
+    <section class="schedule-empty" id="scheduleEmpty" role="status" hidden>
+      <span class="schedule-empty-icon" aria-hidden="true">—</span>
+      <p id="scheduleEmptyText">Немає графіка</p>
+    </section>
+
+    <section class="timeline-card" id="timelineCard">
       <div class="section-heading">
         <div><p class="eyebrow">ДОБА</p><h2>Графік на <span id="scheduleDate">сьогодні</span></h2></div>
         <span class="timeline-zone">00 — 24</span>
@@ -56,7 +61,7 @@
       <div class="legend"><span><i class="legend-on"></i>Світло є</span><span><i class="legend-off"></i>Світла немає</span><span><i class="legend-unknown"></i>Немає даних</span></div>
     </section>
 
-    <section class="intervals-section">
+    <section class="intervals-section" id="intervalsSection">
       <div class="section-heading">
         <div><p class="eyebrow">РОЗКЛАД</p><h2>Інтервали</h2></div>
         <span class="interval-count" id="intervalCount">0 інтервалів</span>

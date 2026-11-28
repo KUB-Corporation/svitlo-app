@@ -138,10 +138,8 @@ object SvitloSchedule {
     private fun dayData(root: JSONObject, queue: String, dayOffset: Int): DayData? {
         val today = getKyivNow().dateStr
         val targetDate = addDays(today, dayOffset)
-        val candidates = listOfNotNull(root.optJSONObject("today"), root, root.optJSONObject("tomorrow"))
-        for (container in candidates) {
-            val containerDate = container.optString("date")
-            if (containerDate != targetDate && !(container === root && containerDate.isBlank() && dayOffset == 0)) continue
+        for (container in dayContainers(root)) {
+            if (container.optString("date") != targetDate) continue
             val queueData = container.optJSONObject("queues")?.opt(queue) ?: continue
             val timelineJson = when (queueData) {
                 is JSONArray -> queueData
@@ -154,6 +152,32 @@ object SvitloSchedule {
             if (timeline.isNotEmpty()) return DayData(targetDate, timeline, queueData)
         }
         return null
+    }
+
+    private fun dayContainers(root: JSONObject): List<JSONObject> {
+        val result = mutableListOf<JSONObject>()
+        root.optJSONObject("today")?.let(result::add)
+        result.add(root)
+        root.optJSONObject("tomorrow")?.let(result::add)
+        when (val days = root.opt("days")) {
+            is JSONArray -> {
+                for (index in 0 until days.length()) {
+                    days.optJSONObject(index)?.let(result::add)
+                }
+            }
+            is JSONObject -> {
+                val keys = days.keys()
+                while (keys.hasNext()) {
+                    days.optJSONObject(keys.next())?.let(result::add)
+                }
+            }
+        }
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) root.optJSONObject(key)?.let(result::add)
+        }
+        return result
     }
 
     private fun parseTimeline(timelineJson: JSONArray): List<TimelineSegment> {
