@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-01T00:54:56.068+02:00",
+  "updatedAt": "2026-12-01T13:31:45.704+02:00",
   "date": "2026-12-01",
   "timezone": "Europe/Kyiv",
   "source": "https://hoe.com.ua/page/pogodinni-vidkljuchennja",
@@ -37,12 +37,12 @@
       "outages": []
     },
     "2.2": {
-      "isLightOn": false,
+      "isLightOn": true,
       "currentPeriod": {
-        "from": "00:00",
-        "to": "02:00"
+        "from": "02:00",
+        "to": "24:00"
       },
-      "nextChangeAt": "02:00",
+      "nextChangeAt": "24:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -66,12 +66,12 @@
       ]
     },
     "3.1": {
-      "isLightOn": false,
+      "isLightOn": true,
       "currentPeriod": {
-        "from": "00:00",
-        "to": "02:00"
+        "from": "02:00",
+        "to": "24:00"
       },
-      "nextChangeAt": "02:00",
+      "nextChangeAt": "24:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -107,10 +107,10 @@
     "4.1": {
       "isLightOn": true,
       "currentPeriod": {
-        "from": "00:00",
-        "to": "02:00"
+        "from": "05:00",
+        "to": "24:00"
       },
-      "nextChangeAt": "02:00",
+      "nextChangeAt": "24:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -141,10 +141,10 @@
     "4.2": {
       "isLightOn": true,
       "currentPeriod": {
-        "from": "00:00",
-        "to": "02:00"
+        "from": "05:00",
+        "to": "24:00"
       },
-      "nextChangeAt": "02:00",
+      "nextChangeAt": "24:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -195,10 +195,10 @@
     "6.1": {
       "isLightOn": true,
       "currentPeriod": {
-        "from": "00:00",
-        "to": "05:00"
+        "from": "06:00",
+        "to": "24:00"
       },
-      "nextChangeAt": "05:00",
+      "nextChangeAt": "24:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -229,10 +229,10 @@
     "6.2": {
       "isLightOn": true,
       "currentPeriod": {
-        "from": "00:00",
-        "to": "05:00"
+        "from": "06:00",
+        "to": "24:00"
       },
-      "nextChangeAt": "05:00",
+      "nextChangeAt": "24:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
