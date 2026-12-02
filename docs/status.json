@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-02T09:57:03.523+02:00",
+  "updatedAt": "2026-12-02T11:27:08.411+02:00",
   "date": "2026-12-02",
   "timezone": "Europe/Kyiv",
   "source": "https://hoe.com.ua/page/pogodinni-vidkljuchennja",
@@ -7,12 +7,12 @@
   "region": "Хмельницька область",
   "queues": {
     "1.1": {
-      "isLightOn": true,
+      "isLightOn": false,
       "currentPeriod": {
-        "from": "00:00",
-        "to": "11:00"
+        "from": "11:00",
+        "to": "15:00"
       },
-      "nextChangeAt": "11:00",
+      "nextChangeAt": "15:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -55,12 +55,12 @@
       ]
     },
     "1.2": {
-      "isLightOn": true,
+      "isLightOn": false,
       "currentPeriod": {
-        "from": "08:00",
-        "to": "11:00"
+        "from": "11:00",
+        "to": "14:00"
       },
-      "nextChangeAt": "11:00",
+      "nextChangeAt": "14:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -117,12 +117,12 @@
       ]
     },
     "2.1": {
-      "isLightOn": true,
+      "isLightOn": false,
       "currentPeriod": {
-        "from": "00:00",
-        "to": "11:00"
+        "from": "11:00",
+        "to": "15:00"
       },
-      "nextChangeAt": "11:00",
+      "nextChangeAt": "15:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -227,12 +227,12 @@
       ]
     },
     "3.1": {
-      "isLightOn": false,
+      "isLightOn": true,
       "currentPeriod": {
-        "from": "08:00",
-        "to": "11:00"
+        "from": "11:00",
+        "to": "15:00"
       },
-      "nextChangeAt": "11:00",
+      "nextChangeAt": "15:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -275,12 +275,12 @@
       ]
     },
     "3.2": {
-      "isLightOn": false,
+      "isLightOn": true,
       "currentPeriod": {
-        "from": "08:00",
-        "to": "11:00"
+        "from": "11:00",
+        "to": "14:00"
       },
-      "nextChangeAt": "11:00",
+      "nextChangeAt": "14:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -337,12 +337,12 @@
       ]
     },
     "4.1": {
-      "isLightOn": false,
+      "isLightOn": true,
       "currentPeriod": {
-        "from": "08:00",
-        "to": "11:00"
+        "from": "11:00",
+        "to": "15:00"
       },
-      "nextChangeAt": "11:00",
+      "nextChangeAt": "15:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -385,12 +385,12 @@
       ]
     },
     "4.2": {
-      "isLightOn": false,
+      "isLightOn": true,
       "currentPeriod": {
-        "from": "08:00",
-        "to": "11:00"
+        "from": "11:00",
+        "to": "15:00"
       },
-      "nextChangeAt": "11:00",
+      "nextChangeAt": "15:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -442,12 +442,12 @@
       ]
     },
     "5.1": {
-      "isLightOn": true,
+      "isLightOn": false,
       "currentPeriod": {
-        "from": "08:00",
-        "to": "11:00"
+        "from": "11:00",
+        "to": "14:00"
       },
-      "nextChangeAt": "11:00",
+      "nextChangeAt": "14:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -504,12 +504,12 @@
       ]
     },
     "5.2": {
-      "isLightOn": true,
+      "isLightOn": false,
       "currentPeriod": {
-        "from": "00:00",
-        "to": "11:00"
+        "from": "11:00",
+        "to": "15:00"
       },
-      "nextChangeAt": "11:00",
+      "nextChangeAt": "15:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
@@ -552,12 +552,12 @@
       ]
     },
     "6.1": {
-      "isLightOn": false,
+      "isLightOn": true,
       "currentPeriod": {
-        "from": "08:00",
-        "to": "11:00"
+        "from": "11:00",
+        "to": "15:00"
       },
-      "nextChangeAt": "11:00",
+      "nextChangeAt": "15:00",
       "shifted": false,
       "previousEnd": null,
       "shiftDetectedAt": null,
