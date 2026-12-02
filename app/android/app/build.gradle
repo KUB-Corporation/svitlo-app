@@ -4,21 +4,41 @@ apply plugin: 'org.jetbrains.kotlin.android'
 android {
     namespace "ua.khm.svitlo"
     compileSdk rootProject.ext.compileSdkVersion
+
+    def resolvedVersionCode = project.findProperty('VERSION_CODE')?.toString()?.toInteger() ?: 1
+    def resolvedVersionName = project.findProperty('VERSION_NAME')?.toString() ?: '1.0'
+
     defaultConfig {
         applicationId "ua.khm.svitlo"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+             // https://developer.android.com/reference/tools/gradle-api
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+
+    signingConfigs {
+        release {
+            def storeFileValue = project.findProperty('releaseStoreFile')?.toString()
+            if (storeFileValue) {
+                storeFile file(storeFileValue)
+                storePassword project.findProperty('releaseStorePassword')?.toString()
+                keyAlias project.findProperty('releaseKeyAlias')?.toString()
+                keyPassword project.findProperty('releaseKeyPassword')?.toString()
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (project.findProperty('releaseStoreFile')) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
