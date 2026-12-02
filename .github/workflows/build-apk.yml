@@ -1,36 +1,73 @@
-name: Build Android APK
+name: Build and publish Svitlo App APK
 
 on:
   push:
     branches: [main]
+    paths:
+      - "app/**"
+      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - uses: actions/setup-java@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
         with:
-          distribution: temurin
-          java-version: "17"
-      - run: npm ci
+          packages: platform-tools
+
+      - name: Install app dependencies
         working-directory: app
-      - run: npx cap sync android
+        run: npm ci
+
+      - name: Sync Capacitor Android project
         working-directory: app
-      - name: Build debug APK
+        run: npx cap sync android
+
+      - name: Build release APK
         working-directory: app/android
-        run: ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v4
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: app/android/app/build/outputs/apk/debug/app-debug.apk
+          name: svitlo-app-apk
+          path: app/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          APK="app/android/app/build/outputs/apk/release/app-release.apk"
+          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          RELEASE_TAG="v${VERSION_NAME}"
+          CHANGELOG="$(git log -1 --pretty=%s)"
+
+          gh release create "$RELEASE_TAG" "$APK#svitlo-app.apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Svitlo App $VERSION_NAME" \
+            --notes "$CHANGELOG"
