@@ -1,12 +1,13 @@
 name: Build and publish Svitlo App APK
 
 on:
+  workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - "app/**"
       - ".github/workflows/build-apk.yml"
-  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,6 +15,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -36,6 +38,9 @@ jobs:
         with:
           packages: platform-tools
 
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
       - name: Install app dependencies
         working-directory: app
         run: npm ci
@@ -44,30 +49,85 @@ jobs:
         working-directory: app
         run: npx cap sync android
 
-      - name: Build release APK
-        working-directory: app/android
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
-
-      - name: Upload APK build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: svitlo-app-apk
-          path: app/android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-
-      - name: Publish APK to GitHub Releases
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Calculate release version
         shell: bash
         run: |
-          APK="app/android/app/build/outputs/apk/release/app-release.apk"
+          VERSION_CODE=$((GITHUB_RUN_NUMBER + 1))
           VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
           RELEASE_TAG="v${VERSION_NAME}"
           CHANGELOG="$(git log -1 --pretty=%s)"
 
-          gh release create "$RELEASE_TAG" "$APK#svitlo-app.apk" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Svitlo App $VERSION_NAME" \
-            --notes "$CHANGELOG"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
+          echo "CHANGELOG=$CHANGELOG" >> "$GITHUB_ENV"
+
+      - name: Generate temporary release signing key
+        shell: bash
+        run: |
+          SIGNING_PASSWORD="$(openssl rand -hex 32)"
+
+          echo "SIGNING_PASSWORD=$SIGNING_PASSWORD" >> "$GITHUB_ENV"
+
+          keytool -genkeypair \
+            -keystore "$RUNNER_TEMP/svitlo-app-release.keystore" \
+            -storepass "$SIGNING_PASSWORD" \
+            -keypass "$SIGNING_PASSWORD" \
+            -alias svitlo-app-release \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Svitlo App Release, OU=Android, O=KUB-Corporation, C=UA" \
+            -noprompt
+
+      - name: Build signed release APK
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace --info \
+            -PVERSION_CODE="$VERSION_CODE" \
+            -PVERSION_NAME="$VERSION_NAME" \
+            -PreleaseStoreFile="$RUNNER_TEMP/svitlo-app-release.keystore" \
+            -PreleaseStorePassword="$SIGNING_PASSWORD" \
+            -PreleaseKeyAlias="svitlo-app-release" \
+            -PreleaseKeyPassword="$SIGNING_PASSWORD"
+
+      - name: Find and prepare APK
+        shell: bash
+        run: |
+          APK="$(find app/android/app/build/outputs/apk -type f -name '*release*.apk' -print -quit)"
+
+          if [ -z "$APK" ]; then
+            echo "Release APK was not found."
+            find app/android/app/build/outputs/apk -type f -print 2>/dev/null || true
+            exit 1
+          fi
+
+          echo "APK=$APK" >> "$GITHUB_ENV"
+          cp "$APK" "svitlo-app-$VERSION_NAME.apk"
+          echo "RELEASE_APK=svitlo-app-$VERSION_NAME.apk" >> "$GITHUB_ENV"
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: svitlo-app-${{ env.VERSION_NAME }}
+          path: ${{ env.RELEASE_APK }}
+          if-no-files-found: error
+
+      - name: Publish APK release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              "$RELEASE_APK#svitlo-app.apk" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              "$RELEASE_APK#svitlo-app.apk" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Svitlo App $VERSION_NAME" \
+              --notes "$CHANGELOG"
+          fi
